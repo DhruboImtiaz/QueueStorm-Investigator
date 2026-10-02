@@ -4,7 +4,7 @@ import logging
 from json import JSONDecodeError
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from routers import analyze, health
 
@@ -24,6 +24,12 @@ app = FastAPI(
 # Register routers
 app.include_router(health.router, tags=["Health"])
 app.include_router(analyze.router, tags=["Investigation"])
+
+
+@app.get("/", include_in_schema=False)
+async def root_redirect() -> RedirectResponse:
+    """Redirect root path to the API documentation."""
+    return RedirectResponse(url="/docs")
 
 
 @app.exception_handler(RequestValidationError)
