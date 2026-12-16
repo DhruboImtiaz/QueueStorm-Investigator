@@ -165,3 +165,17 @@ def test_customer_scope_and_removing_assignee(api):
     call("alice", "DELETE", a + "/members/agent")
     call("agent", "GET", path, status=404)
     assert call("alice", "GET", path)["assignee"] == "alice"
+
+
+def test_notes_remain_after_member_removal(api):
+    call, _ = api
+    a = org(call, "alice")
+    join(call, a, "agent", "agent")
+    case = call("alice", "POST", a + "/tickets", {"customer": "QA", "complaint": "Refund"}, 201)
+    path = a + "/tickets/" + case["ticket_id"]
+    call("alice", "POST", path + "/assign", {"user_id": "agent"})
+    call("agent", "POST", path + "/comments", {"text": "Needs review"}, 201)
+    call("alice", "DELETE", a + "/members/agent")
+    call("agent", "GET", path, status=404)
+    note = call("alice", "GET", path)["comments"][0]
+    assert note["display_name"] == "Former member" and note["body"] == "Needs review"

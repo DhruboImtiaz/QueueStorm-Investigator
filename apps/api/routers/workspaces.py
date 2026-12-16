@@ -370,9 +370,11 @@ def details(org: str, tid: str, user: User):
         tid=tid,
     )
     comments = user.all(
-        """SELECT c.body,c.created_at,p.display_name FROM qs_comments c
-                      JOIN qs_profiles p ON p.user_id=c.author WHERE c.org_id=:org AND c.ticket_id=:tid
-                      ORDER BY c.created_at""",
+        """SELECT c.body,c.created_at,COALESCE(p.display_name,'Former member') AS display_name
+        FROM qs_comments c
+        LEFT JOIN qs_memberships m ON m.org_id=c.org_id AND m.user_id=c.author
+        LEFT JOIN qs_profiles p ON p.user_id=m.user_id
+        WHERE c.org_id=:org AND c.ticket_id=:tid ORDER BY c.created_at,c.comment_id""",
         org=org,
         tid=tid,
     )
