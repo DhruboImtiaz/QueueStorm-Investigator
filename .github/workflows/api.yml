@@ -29,3 +29,20 @@ jobs:
       - run: ALLOW_DEMO_SEED=1 PYTHONPATH=.:apps/api python tests/smoke.py
       - run: alembic downgrade base
       - run: docker compose config -q && python tests/docker_check.py
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build

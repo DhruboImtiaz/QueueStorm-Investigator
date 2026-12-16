@@ -51,3 +51,17 @@ Run `python3 tests/docker_check.py` with Docker running. It builds a temporary C
 ### Supabase
 
 The API accepts a Supabase access token in production. Follow [production setup and account assignment](docs/architecture.md#supabase-setup) before enabling it. The Compose file is for local development only.
+
+## Phase 1 workspaces
+
+The Next.js dashboard and FastAPI workspace routes use Supabase Auth. Each signed-in user can create a business or accept an invitation. Membership determines which tickets and team settings they can access.
+
+For a local preview, install the Python development dependencies above and run `npm ci` in `apps/web`. Copy `apps/web/.env.example` to `apps/web/.env.local` and set the Supabase project URL and publishable key. Never put database credentials in this file. From the repository root run
+
+```bash
+.venv/bin/python scripts/dev.py
+```
+
+Open [QueueStorm](http://127.0.0.1:3011). The launcher uses real Supabase sign-in, local FastAPI on port 8011 and a dedicated SQLite file named `workspace.sqlite3`. Account creation and email confirmation use the configured Supabase Auth project. Workspace records stay on your computer. Stop both servers with Ctrl+C.
+
+See the [workspace guide](docs/workspaces.md) for permissions, invitations, production migration notes and verification.

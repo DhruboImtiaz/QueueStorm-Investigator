@@ -1,0 +1,79 @@
+import { createClient } from "@supabase/supabase-js";
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+export const supabase = url && key ? createClient(url, key) : null;
+export type Role = "owner" | "manager" | "agent";
+export type Org = { org_id: string; name: string; role: Role };
+export type Profile = {
+  user_id: string;
+  email: string;
+  name: string;
+  organizations: Org[];
+};
+export type Team = {
+  members: { user_id: string; display_name: string; role: Role }[];
+  invitations: {
+    invite_id: string;
+    role: Role;
+    email: string;
+    expires_at: number;
+  }[];
+};
+export type Ticket = {
+  ticket_id: string;
+  complaint: string;
+  assignee: string | null;
+  status: "open" | "assigned" | "review" | "resolved";
+  customer: string;
+  created_at: number;
+  resolution: string | null;
+};
+export type Detail = Ticket & {
+  comments: { body: string; display_name: string; created_at: number }[];
+  latest: null | {
+    case_type: string;
+    agent_summary: string;
+    evidence_verdict: string;
+    recommended_next_action: string;
+    human_review_required: boolean;
+    reason_codes: string[];
+    relevant_transaction_id: string | null;
+  };
+};
+export type Customer = { customer_id: string; name: string };
+export const roles = {
+  owner: "Owner",
+  manager: "Manager",
+  agent: "Support agent",
+};
+export const states = {
+  open: "Open",
+  assigned: "Assigned",
+  review: "In review",
+  resolved: "Resolved",
+};
+export async function api<T>(
+  path: string,
+  method = "GET",
+  body?: unknown,
+): Promise<T> {
+  const session = (await supabase?.auth.getSession())?.data.session;
+  if (!session) throw Error("Sign in to continue.");
+  const response = await fetch("/api/v1" + path, {
+    method,
+    cache: "no-store",
+    headers: {
+      Authorization: "Bearer " + session.access_token,
+      "Content-Type": "application/json",
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok)
+    throw Error(
+      result?.detail ||
+        result?.details?.[0]?.message ||
+        "Could not reach the QueueStorm API. Try again.",
+    );
+  return result;
+}
