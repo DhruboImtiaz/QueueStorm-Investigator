@@ -1,13 +1,12 @@
 """Module containing reusable templates for agent summaries, recommendations, and customer replies."""
 
-from typing import Optional
 from models.request_models import Transaction
 from models.response_models import CaseType, EvidenceVerdict
 
 
 def generate_agent_summary(
     case_type: CaseType,
-    matched_txn: Optional[Transaction],
+    matched_txn: Transaction | None,
     verdict: EvidenceVerdict,
 ) -> str:
     """Generate a concise professional summary of the investigation for the agent.
@@ -91,7 +90,7 @@ def generate_agent_summary(
 
 def generate_recommended_next_action(
     case_type: CaseType,
-    matched_txn: Optional[Transaction],
+    matched_txn: Transaction | None,
     verdict: EvidenceVerdict,
 ) -> str:
     """Generate the next recommended operational task for the support agent.
@@ -136,7 +135,7 @@ def generate_recommended_next_action(
 
 def generate_customer_reply(
     case_type: CaseType,
-    matched_txn: Optional[Transaction],
+    matched_txn: Transaction | None,
     verdict: EvidenceVerdict,
 ) -> str:
     """Generate a polite, empathetic support reply for the customer.

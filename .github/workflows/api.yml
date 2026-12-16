@@ -1,0 +1,31 @@
+name: API checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: queue
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: queue
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U queue" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://queue:ci@localhost:5432/queue
+      ENV: development
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check . && ruff format --check .
+      - run: alembic upgrade head
+      - run: python -m pytest -q
+      - run: ALLOW_DEMO_SEED=1 PYTHONPATH=.:apps/api python tests/smoke.py
+      - run: alembic downgrade base
+      - run: docker compose config -q && python tests/docker_check.py

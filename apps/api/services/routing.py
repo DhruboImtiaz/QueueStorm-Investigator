@@ -1,6 +1,5 @@
 """Module handling department routing, severity calculation, and human review decisions."""
 
-from typing import Optional, Tuple
 from models.request_models import Transaction
 from models.response_models import CaseType, Department, EvidenceVerdict, Severity
 from services import safety, templates
@@ -28,9 +27,7 @@ def determine_department(case_type: CaseType) -> Department:
     return mapping.get(case_type, Department.CUSTOMER_SUPPORT)
 
 
-def determine_severity(
-    case_type: CaseType, matched_txn: Optional[Transaction]
-) -> Severity:
+def determine_severity(case_type: CaseType, matched_txn: Transaction | None) -> Severity:
     """Calculate severity based on case type and transaction amount.
 
     Args:
@@ -52,7 +49,7 @@ def determine_severity(
         severity = Severity.CRITICAL
 
     # 2. Amount-based escalation
-    if matched_txn and matched_txn.amount > 50000.0:
+    if matched_txn and matched_txn.amount > 50000:
         if severity == Severity.LOW:
             severity = Severity.MEDIUM
         elif severity == Severity.MEDIUM:
@@ -65,7 +62,7 @@ def determine_severity(
 
 def requires_human_review(
     case_type: CaseType,
-    matched_txn: Optional[Transaction],
+    matched_txn: Transaction | None,
     verdict: EvidenceVerdict,
     confidence: float,
 ) -> bool:
@@ -95,7 +92,7 @@ def requires_human_review(
         return True
 
     # High value transaction always requires review
-    if matched_txn and matched_txn.amount > 50000.0:
+    if matched_txn and matched_txn.amount > 50000:
         return True
 
     return False
@@ -103,9 +100,9 @@ def requires_human_review(
 
 def generate_response_messages(
     case_type: CaseType,
-    matched_txn: Optional[Transaction],
+    matched_txn: Transaction | None,
     verdict: EvidenceVerdict,
-) -> Tuple[str, str, str]:
+) -> tuple[str, str, str]:
     """Generate dynamic summaries and support copy messages via templates & safety layers.
 
     Args:
