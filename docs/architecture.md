@@ -1,0 +1,31 @@
+# Investigation pipeline
+
+The FastAPI application lives in `apps/api`. The root entry point preserves the original Uvicorn command. SQLAlchemy sessions execute parameterized queries. Alembic manages schema revisions under `database/migrations`.
+
+1. In development, match a hashed demo token. In production, ask Supabase Auth to validate the bearer access token, reject anonymous users and use the returned user UUID to look up one assigned account. Caller-supplied account IDs, history and user-editable metadata cannot establish identity.
+2. Load that account’s transactions. Composite keys scope order links to the account. Gateway and payment reference identify a payment within an account. The demo assumes one currency with two fractional digits. Store integer minor units and compare Decimal amounts.
+3. Parse the complaint and rank matches. A transaction, order or payment reference adds 180 points once. Amount adds 50, type 30, time and status 20 each, counterparty 15 and recency 10. Return at most five positive scores with their components.
+4. Require at least 30 points and a signal beyond time, recency or status. If the two best scores differ by at most 10, leave the match unset and require human review. These thresholds are initial heuristics.
+5. Apply the multilingual keyword baseline, evidence rules, routing and reply safeguards. For stored investigations, sum the returned confidence points, clamp to 0–100 and divide by 100. Contradictions deduct 30 points. Scores below 0.60 require review. Confidence measures rule support and has no statistical calibration. Legacy requests retain their original confidence calculation.
+6. Store the response snapshot with a UUID and UTC timestamp. Submitted complaint text is omitted from the table. Responses can contain sensitive details, so use synthetic data until retention and access policies are in place.
+
+## Supabase setup
+
+Use a dedicated project. Apply Alembic migrations as an administrator with permission to create roles. Keep the admin connection out of the running application. Revision 002 creates a PostgreSQL login named `qs_runtime` with no password. Set its password privately in an administrative psql session using `\password qs_runtime`. Never commit a database password or paste it into a chat.
+
+Set `ENV=production`, `DATABASE_URL`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` using the example file. Use the restricted role over TLS. Do not use the postgres owner or a Supabase service key. For the session pooler, use the host in the project's Connect panel and the username `qs_runtime.PROJECT_REF`.
+
+For each approved user, an administrator links the UUID from Supabase Authentication to a distinct account. The following example uses placeholders.
+
+```sql
+INSERT INTO public.qs_accounts (account_id, auth_user_id)
+VALUES ('YOUR_ACCOUNT_ID', 'YOUR_SUPABASE_USER_UUID');
+```
+
+The client signs in with Supabase Auth and passes its access token to FastAPI as `Authorization: Bearer ACCESS_TOKEN`. Missing or invalid tokens return 401. Unlinked or anonymous users receive 403. Production omits the sandbox endpoint. The API never provisions accounts from user metadata.
+
+## Access boundaries
+
+The backend sets `qs.user_id` only for the current transaction after verification. PostgreSQL row policies restrict reads and new investigation rows to the linked account. The runtime role cannot read token hashes, edit source transactions or modify previous investigations. Orders have no direct runtime access. Supabase Data API roles receive no grants on these tables. Keep the runtime password server-side because the server is trusted to set the session identity.
+
+The CI container test runs `tests/policies.sql` in a rolled-back transaction. It checks missing identity, permitted access, cross-account denial and immutability. The local SQLite demo only exercises the development path. Large histories, data retention, score calibration and support for multiple currencies remain future work.

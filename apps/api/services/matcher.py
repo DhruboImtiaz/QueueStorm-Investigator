@@ -1,35 +1,26 @@
 """Module containing the parsing and transaction scoring matching engine with Bangla/Banglish support."""
 
 import re
-from datetime import date, datetime, timedelta
-from typing import Any, Dict, List, Optional
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
 from models.request_models import Transaction
 
 # Constants
-REFERENCE_DATE = date(2026, 6, 26)
 MATCHING_THRESHOLD = 30
 
 
-def safe_parse_datetime(ts_str: str) -> datetime:
-    """Safely parse ISO timestamps, falling back to a default datetime on parse failure.
-
-    Args:
-        ts_str: Raw timestamp string.
-
-    Returns:
-        datetime: Parsed datetime object.
-    """
-    if not ts_str:
-        return datetime.combine(REFERENCE_DATE, datetime.min.time())
+def safe_parse_datetime(value: str) -> datetime | None:
     try:
-        # Standard ISO 8601 parsing, replacing Z with UTC offset
-        return datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
-    except Exception:
-        # Fallback to reference date start of day on malformed dates
-        return datetime.combine(REFERENCE_DATE, datetime.min.time())
+        dt = datetime.fromisoformat(value)
+        return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+    except (TypeError, ValueError):
+        return None
 
 
-def parse_complaint(complaint: str) -> Dict[str, Any]:
+def parse_complaint(complaint: str) -> dict[str, Any]:
     """Parse a customer complaint and extract key details deterministically.
 
     Supports English, Bangla, and Banglish text expressions.
@@ -59,26 +50,15 @@ def parse_complaint(complaint: str) -> Dict[str, Any]:
     complaint_lower = complaint.lower()
 
     # 1. Extract amounts
-    amounts: List[float] = []
-    # Match numbers like 5000, 50,000, 250.00
-    raw_numbers = re.findall(r"\b\d+(?:,\d{3})*(?:\.\d+)?\b", complaint_lower)
-    for num in raw_numbers:
-        try:
-            val = float(num.replace(",", ""))
-            amounts.append(val)
-        except ValueError:
-            pass
-
-    # Match shorthand 'k' for thousands (e.g. 5k, 50k)
-    k_numbers = re.findall(r"\b(\d+)\s*k\b", complaint_lower)
-    for num in k_numbers:
-        try:
-            amounts.append(float(num) * 1000.0)
-        except ValueError:
-            pass
+    # Exclude times and reference suffixes such as PAY-123 from monetary evidence.
+    amounts = []
+    pattern = r"(?<![\w:.-])(\d+(?:,\d{3})*(?:\.\d+)?)(?:\s*(k))?\b(?!:\d)"
+    for num, suffix in re.findall(pattern, complaint_lower):
+        amount = Decimal(num.replace(",", ""))
+        amounts.append(amount * 1000 if suffix else amount)
 
     # 2. Extract transaction types (Bangla/Banglish support)
-    types: List[str] = []
+    types: list[str] = []
     if any(
         keyword in complaint_lower
         for keyword in ["transfer", "send", "sent", "wire", "vul send", "bhul send", "ভুল"]
@@ -101,7 +81,7 @@ def parse_complaint(complaint: str) -> Dict[str, Any]:
         types.append("cash_out")
 
     # 3. Extract status indicators (Bangla/Banglish support)
-    statuses: List[str] = []
+    statuses: list[str] = []
     failed_keywords = [
         "failed",
         "fail",
@@ -122,7 +102,7 @@ def parse_complaint(complaint: str) -> Dict[str, Any]:
     ]
     if any(keyword in complaint_lower for keyword in failed_keywords):
         statuses.extend(["failed", "declined"])
-        
+
     success_keywords = [
         "success",
         "successful",
@@ -150,7 +130,9 @@ def parse_complaint(complaint: str) -> Dict[str, Any]:
 
     # Match hour patterns like 2pm, 14:00, etc.
     hour_matches = re.findall(r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b", complaint_lower)
-    for hr_str, _, ampm in hour_matches:
+    for hr_str, minutes, ampm in hour_matches:
+        if not (minutes or ampm):
+            continue
         try:
             hr = int(hr_str)
             if ampm:
@@ -171,7 +153,7 @@ def parse_complaint(complaint: str) -> Dict[str, Any]:
     }
 
 
-def evaluate_time_match(txn_dt: datetime, time_refs: Dict[str, Any]) -> bool:
+def evaluate_time_match(txn_dt: datetime, time_refs: dict[str, Any], today: date) -> bool:
     """Check if the transaction datetime matches any parsed time references.
 
     Args:
@@ -184,9 +166,9 @@ def evaluate_time_match(txn_dt: datetime, time_refs: Dict[str, Any]) -> bool:
     txn_date = txn_dt.date()
     txn_hour = txn_dt.hour
 
-    if time_refs["today"] and txn_date == REFERENCE_DATE:
+    if time_refs["today"] and txn_date == today:
         return True
-    if time_refs["yesterday"] and txn_date == (REFERENCE_DATE - timedelta(days=1)):
+    if time_refs["yesterday"] and txn_date == (today - timedelta(days=1)):
         return True
     if time_refs["morning"] and (5 <= txn_hour < 12):
         return True
@@ -202,89 +184,56 @@ def evaluate_time_match(txn_dt: datetime, time_refs: Dict[str, Any]) -> bool:
     return False
 
 
-def score_transaction(
-    txn: Transaction, complaint: str, parsed: Dict[str, Any]
-) -> int:
-    """Calculate similarity score between a single transaction and the complaint.
+@dataclass
+class Candidate:
+    transaction: Transaction
+    points: dict[str, int]
 
-    Args:
-        txn: The Transaction to evaluate.
-        complaint: The raw complaint text.
-        parsed: The parsed entities dictionary.
-
-    Returns:
-        int: The matching score.
-    """
-    score = 0
-    txn_dt = safe_parse_datetime(txn.timestamp)
-
-    # 1. Exact amount match (+50)
-    if any(abs(txn.amount - amt) < 0.01 for amt in parsed["amounts"]):
-        score += 50
-
-    # 2. Type match (+30)
-    txn_type_lower = txn.type.lower() if txn.type else ""
-    if any(t in txn_type_lower or txn_type_lower in t for t in parsed["types"]):
-        score += 30
-
-    # 3. Time reference matches (+20)
-    if evaluate_time_match(txn_dt, parsed["time_refs"]):
-        score += 20
-
-    # 4. Counterparty mentioned (+15)
-    if txn.counterparty and txn.counterparty.lower() in complaint.lower():
-        score += 15
-
-    # 5. Status matches (+20)
-    txn_status_lower = txn.status.lower() if txn.status else ""
-    if any(s in txn_status_lower or txn_status_lower in s for s in parsed["statuses"]):
-        score += 20
-
-    # 6. Recent transaction (+10)
-    # Checks if transaction is within 3 days of REFERENCE_DATE
-    if 0 <= (REFERENCE_DATE - txn_dt.date()).days <= 3:
-        score += 10
-
-    return score
+    @property
+    def score(self) -> int:
+        return sum(self.points.values())
 
 
-def find_best_transaction(
-    complaint: str, transaction_history: Optional[List[Transaction]]
-) -> Optional[Transaction]:
-    """Score the transaction history and return the most relevant transaction.
-
-    On matching ties, selects the most recent transaction.
-
-    Args:
-        complaint: Raw customer complaint string.
-        transaction_history: List of transaction history items.
-
-    Returns:
-        Optional[Transaction]: The matched transaction or None.
-    """
-    if not transaction_history:
-        return None
-
-    # Tie-breaking: Sort descending by timestamp beforehand
-    # python sort is stable, so iterating afterwards preserves this ordering
-    sorted_history = sorted(
-        transaction_history,
-        key=lambda x: safe_parse_datetime(x.timestamp),
-        reverse=True,
-    )
-
+def rank_transactions(complaint: str, history: list[Transaction], today: date):
     parsed = parse_complaint(complaint)
-    best_txn: Optional[Transaction] = None
-    max_score = -1
+    ranked = []
+    for txn in history:
+        points = {}
+        dt = safe_parse_datetime(txn.timestamp)
+        if txn.amount in parsed["amounts"]:
+            points["amount"] = 50
+        if txn.type.lower() in parsed["types"]:
+            points["type"] = 30
+        if dt and evaluate_time_match(dt, parsed["time_refs"], today):
+            points["time"] = 20
+        if txn.counterparty and txn.counterparty.lower() in complaint.lower():
+            points["counterparty"] = 15
+        if txn.status.lower() in parsed["statuses"]:
+            points["status"] = 20
+        if dt and 0 <= (today - dt.date()).days <= 3:
+            points["recent"] = 10
+        for field in ("transaction_id", "payment_reference", "order_id"):
+            value = getattr(txn, field, None)
+            if value and re.search(
+                r"(?<![\w-])" + re.escape(value) + r"(?![\w-])", complaint, re.IGNORECASE
+            ):
+                points[field] = 180
+                break
+        ranked.append(Candidate(txn, points))
+    return sorted(ranked, key=lambda c: (-c.score, c.transaction.transaction_id))
 
-    for txn in sorted_history:
-        score = score_transaction(txn, complaint, parsed)
-        # Strict inequality ensures we keep the first/newest on tie matches
-        if score > max_score:
-            max_score = score
-            best_txn = txn
 
-    if max_score >= MATCHING_THRESHOLD:
-        return best_txn
+def choose(ranked: list[Candidate]) -> tuple[Transaction | None, bool]:
+    if (
+        not ranked
+        or ranked[0].score < MATCHING_THRESHOLD
+        or set(ranked[0].points) <= {"recent", "time", "status"}
+    ):
+        return None, False
+    if len(ranked) > 1 and ranked[0].score - ranked[1].score <= 10:
+        return None, True
+    return ranked[0].transaction, False
 
-    return None
+
+def find_best_transaction(complaint: str, transaction_history: list[Transaction] | None):
+    return choose(rank_transactions(complaint, transaction_history or [], date.today()))[0]

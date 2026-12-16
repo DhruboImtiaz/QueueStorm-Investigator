@@ -30,7 +30,9 @@ def sanitize_customer_reply(reply: str) -> str:
 
     # 2. Block direct promises of refunds/reversals
     # Replace absolute promises with conditional phrases
-    refund_promise_pattern = r"\b(promise|guarantee|will)\b.*\b(refund|reverse|reversal|credit\s*back)\b"
+    refund_promise_pattern = (
+        r"\b(promise|guarantee|will)\b.*\b(refund|reverse|reversal|credit\s*back)\b"
+    )
     if re.search(refund_promise_pattern, reply_lower) or any(
         kw in reply_lower for kw in ["will be refunded", "will refund", "refund you", "will credit"]
     ):
@@ -43,7 +45,8 @@ def sanitize_customer_reply(reply: str) -> str:
     # 3. Block absolute promises of account recovery/unblocking
     recovery_promise_pattern = r"\b(will|promise|guarantee)\b.*\b(unblock|recover|unlock|restore)\b"
     if re.search(recovery_promise_pattern, reply_lower) or any(
-        kw in reply_lower for kw in ["will recover", "will unblock", "will unlock", "account is unblocked"]
+        kw in reply_lower
+        for kw in ["will recover", "will unblock", "will unlock", "account is unblocked"]
     ):
         return (
             "We are currently reviewing your account status and security details. "

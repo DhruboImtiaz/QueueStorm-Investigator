@@ -132,3 +132,8 @@ venv.bak/
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+*.sqlite3*
+.ruff_cache/
+.env.*
+!.env.example

@@ -1,32 +1,16 @@
 """Module handling evidence verification, dynamic confidence scoring, and reason code generation."""
 
-from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
+
 from models.request_models import Transaction
 from models.response_models import CaseType, EvidenceVerdict
-
-
-def safe_parse_datetime(ts_str: str) -> Optional[datetime]:
-    """Safely parse datetime without crashing.
-
-    Args:
-        ts_str: ISO format timestamp.
-
-    Returns:
-        Optional[datetime]: Datetime object or None.
-    """
-    if not ts_str:
-        return None
-    try:
-        return datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
-    except Exception:
-        return None
+from services.matcher import safe_parse_datetime
 
 
 def calculate_base_confidence(
     matched_txn: Transaction,
-    parsed_complaint: Dict[str, Any],
-    reason_codes: List[str],
+    parsed_complaint: dict[str, Any],
+    reason_codes: list[str],
 ) -> float:
     """Calculate baseline confidence score based on match characteristics.
 
@@ -40,9 +24,7 @@ def calculate_base_confidence(
     """
     amount_matched = False
     if parsed_complaint.get("amounts"):
-        amount_matched = any(
-            abs(matched_txn.amount - amt) < 0.01 for amt in parsed_complaint["amounts"]
-        )
+        amount_matched = any(matched_txn.amount == amt for amt in parsed_complaint["amounts"])
         if amount_matched:
             reason_codes.append("amount_match")
 
@@ -75,11 +57,11 @@ def calculate_base_confidence(
 
 
 def evaluate_evidence(
-    parsed_complaint: Dict[str, Any],
-    matched_txn: Optional[Transaction],
-    history: List[Transaction],
+    parsed_complaint: dict[str, Any],
+    matched_txn: Transaction | None,
+    history: list[Transaction],
     case_type: CaseType,
-) -> Tuple[EvidenceVerdict, float, List[str]]:
+) -> tuple[EvidenceVerdict, float, list[str]]:
     """Evaluate evidence quality and generate verdict, confidence, and reason codes.
 
     Args:
@@ -91,14 +73,14 @@ def evaluate_evidence(
     Returns:
         Tuple[EvidenceVerdict, float, List[str]]: verdict, confidence, and reason codes.
     """
-    reason_codes: List[str] = []
+    reason_codes: list[str] = []
 
     # 1. Check Phishing/Social Engineering first (does not require transaction match)
     if case_type == CaseType.PHISHING_OR_SOCIAL_ENGINEERING:
         reason_codes.extend(["phishing_detected", "fraud_keywords"])
         if matched_txn:
             reason_codes.append("transaction_match")
-            if matched_txn.amount > 50000.0:
+            if matched_txn.amount > 50000:
                 reason_codes.append("high_amount")
         return EvidenceVerdict.CONSISTENT, 0.97, reason_codes
 
@@ -114,7 +96,7 @@ def evaluate_evidence(
 
     # 4. Evaluate matched transaction
     reason_codes.append("transaction_match")
-    if matched_txn.amount > 50000.0:
+    if matched_txn.amount > 50000:
         reason_codes.append("high_amount")
 
     # Calculate baseline confidence
@@ -219,11 +201,7 @@ def evaluate_evidence(
 
     # 6. Apply Global Pattern Enhancements
     # Multiple failed payments in history support claims of system payment errors
-    failed_history = [
-        t
-        for t in history
-        if t.status and t.status.lower() in ["failed", "declined"]
-    ]
+    failed_history = [t for t in history if t.status and t.status.lower() in ["failed", "declined"]]
     if len(failed_history) >= 2 and case_type == CaseType.PAYMENT_FAILED:
         confidence = min(confidence + 0.03, 0.99)
 

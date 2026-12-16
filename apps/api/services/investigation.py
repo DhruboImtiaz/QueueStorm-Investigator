@@ -1,14 +1,20 @@
 """Service layer module orchestrating the ticket investigation engine with structured logging."""
 
 import logging
+from datetime import date
+
 from models.request_models import TicketAnalyzeRequest
-from models.response_models import TicketAnalyzeResponse
+from models.response_models import EvidenceVerdict, TicketAnalyzeResponse
 from services import classifier, evidence, matcher, routing
 
 logger = logging.getLogger("investigation-engine")
 
 
 def analyze_ticket(request: TicketAnalyzeRequest) -> TicketAnalyzeResponse:
+    return investigate(request, date.today())[0]
+
+
+def investigate(request: TicketAnalyzeRequest, today: date, *, explain=False):
     """Orchestrate the deterministic rule-based investigation process.
 
     This coordinator executes the matching, classification, evidence evaluation,
@@ -19,7 +25,7 @@ def analyze_ticket(request: TicketAnalyzeRequest) -> TicketAnalyzeResponse:
         request: The TicketAnalyzeRequest payload containing complaint and history logs.
 
     Returns:
-        TicketAnalyzeResponse: The calculated validation outcome.
+        The response, ranked candidates and confidence point breakdown.
     """
     ticket_id = request.ticket_id
     complaint_text = request.complaint if request.complaint else ""
@@ -34,10 +40,10 @@ def analyze_ticket(request: TicketAnalyzeRequest) -> TicketAnalyzeResponse:
     )
 
     # 1. Match the best transaction from history
-    matched_txn = matcher.find_best_transaction(complaint_text, history_list)
+    ranked = matcher.rank_transactions(complaint_text, history_list, today)
+    matched_txn, ambiguous = matcher.choose(ranked)
     logger.info(
-        "Stage 2: Transaction matching complete. Ticket ID: %s. "
-        "Matched ID: %s.",
+        "Stage 2: Transaction matching complete. Ticket ID: %s. Matched ID: %s.",
         ticket_id,
         matched_txn.transaction_id if matched_txn else "None",
     )
@@ -45,8 +51,7 @@ def analyze_ticket(request: TicketAnalyzeRequest) -> TicketAnalyzeResponse:
     # 2. Classify the case type based on complaint keywords (supports Bangla/Banglish)
     case_type = classifier.classify_case(complaint_text)
     logger.info(
-        "Stage 3: Case classification complete. Ticket ID: %s. "
-        "Classified Case Type: %s.",
+        "Stage 3: Case classification complete. Ticket ID: %s. Classified Case Type: %s.",
         ticket_id,
         case_type.value,
     )
@@ -56,6 +61,28 @@ def analyze_ticket(request: TicketAnalyzeRequest) -> TicketAnalyzeResponse:
     verdict, confidence, reason_codes = evidence.evaluate_evidence(
         parsed_complaint, matched_txn, history_list, case_type
     )
+    points = {}
+    if explain:
+        if matched_txn:
+            weights = {
+                "transaction_id": 45,
+                "order_id": 35,
+                "payment_reference": 45,
+                "amount": 25,
+                "type": 15,
+                "status": 15,
+                "time": 5,
+                "counterparty": 10,
+            }
+            points = {key: weights[key] for key in ranked[0].points if key in weights}
+            if verdict == EvidenceVerdict.INCONSISTENT:
+                points["contradiction"] = -30
+            if "duplicate_detected" in reason_codes:
+                points["duplicate"] = 15
+        confidence = min(100, max(0, sum(points.values()))) / 100
+        reason_codes = [r for r in reason_codes if r != "confidence_low"]
+        if confidence < 0.6:
+            reason_codes.append("confidence_low")
     logger.info(
         "Stage 4: Evidence evaluation complete. Ticket ID: %s. "
         "Evidence Verdict: %s. Confidence: %.4f. Reason Codes: %s.",
@@ -71,6 +98,9 @@ def analyze_ticket(request: TicketAnalyzeRequest) -> TicketAnalyzeResponse:
     human_review_required = routing.requires_human_review(
         case_type, matched_txn, verdict, confidence
     )
+    if ambiguous:
+        reason_codes.append("ambiguous_match")
+        human_review_required = True
     logger.info(
         "Stage 5: Routing determined. Ticket ID: %s. "
         "Routed Department: %s. Severity: %s. Human Review Required: %s.",
@@ -87,17 +117,21 @@ def analyze_ticket(request: TicketAnalyzeRequest) -> TicketAnalyzeResponse:
 
     relevant_txn_id = matched_txn.transaction_id if matched_txn else None
 
-    return TicketAnalyzeResponse(
-        ticket_id=ticket_id,
-        relevant_transaction_id=relevant_txn_id,
-        evidence_verdict=verdict,
-        case_type=case_type,
-        severity=severity,
-        department=department,
-        agent_summary=agent_summary,
-        recommended_next_action=next_action,
-        customer_reply=customer_reply,
-        human_review_required=human_review_required,
-        confidence=confidence,
-        reason_codes=reason_codes,
+    return (
+        TicketAnalyzeResponse(
+            ticket_id=ticket_id,
+            relevant_transaction_id=relevant_txn_id,
+            evidence_verdict=verdict,
+            case_type=case_type,
+            severity=severity,
+            department=department,
+            agent_summary=agent_summary,
+            recommended_next_action=next_action,
+            customer_reply=customer_reply,
+            human_review_required=human_review_required,
+            confidence=confidence,
+            reason_codes=reason_codes,
+        ),
+        ranked,
+        points,
     )

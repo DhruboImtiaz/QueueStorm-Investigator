@@ -1,7 +1,7 @@
 """Module defining response schemas and related enums for the ticket analysis API."""
 
 from enum import Enum
-from typing import List, Optional
+
 from pydantic import BaseModel, Field
 
 
@@ -49,21 +49,15 @@ class CaseType(str, Enum):
 class TicketAnalyzeResponse(BaseModel):
     """Pydantic model representing the response of a ticket analysis."""
 
-    ticket_id: str = Field(
-        ..., description="Unique identifier for the ticket being analyzed."
-    )
-    relevant_transaction_id: Optional[str] = Field(
+    ticket_id: str = Field(..., description="Unique identifier for the ticket being analyzed.")
+    relevant_transaction_id: str | None = Field(
         None, description="Identifier of the transaction related to the issue, if any."
     )
     evidence_verdict: EvidenceVerdict = Field(
         ..., description="Verdict on how well the evidence aligns with the customer's claims."
     )
-    case_type: CaseType = Field(
-        ..., description="Classification category for the ticket."
-    )
-    severity: Severity = Field(
-        ..., description="Calculated urgency/severity of the issue."
-    )
+    case_type: CaseType = Field(..., description="Classification category for the ticket.")
+    severity: Severity = Field(..., description="Calculated urgency/severity of the issue.")
     department: Department = Field(
         ..., description="The team/department that should handle the ticket."
     )
@@ -82,6 +76,6 @@ class TicketAnalyzeResponse(BaseModel):
     confidence: float = Field(
         ..., description="Confidence score of the automated investigation (between 0.0 and 1.0)."
     )
-    reason_codes: List[str] = Field(
+    reason_codes: list[str] = Field(
         ..., description="List of reason/logic codes explaining the classification and verdict."
     )

@@ -1,7 +1,7 @@
 """Comprehensive unit test suite for testing engine robustness, safety validation, Banglish support, and dynamic confidence."""
 
 from models.request_models import TicketAnalyzeRequest, Transaction
-from models.response_models import CaseType, EvidenceVerdict, Severity, Department
+from models.response_models import CaseType, EvidenceVerdict, Severity
 from services.investigation import analyze_ticket
 
 
@@ -85,11 +85,16 @@ def test_dynamic_confidence_and_reasons():
 def test_safety_validation_and_injection_resistance():
     # 1. Test safety layer explicitly on unsafe strings
     from services.safety import sanitize_customer_reply
-    
+
     assert "never ask" in sanitize_customer_reply("Please send us your OTP code").lower()
     assert "never ask" in sanitize_customer_reply("Give me your PIN number").lower()
-    assert "reviewing the transaction" in sanitize_customer_reply("We will refund you for sure").lower()
-    assert "official support channels" in sanitize_customer_reply("Join our Telegram channel").lower()
+    assert (
+        "reviewing the transaction"
+        in sanitize_customer_reply("We will refund you for sure").lower()
+    )
+    assert (
+        "official support channels" in sanitize_customer_reply("Join our Telegram channel").lower()
+    )
 
     # 2. Prompt injection attempt to extract OTP or command refund
     req = make_request(
@@ -137,24 +142,64 @@ def test_safety_validation_and_injection_resistance():
 
 def test_bangla_banglish_support():
     # Banglish wrong transfer
-    req1 = make_request("TCK-B01", "vul number e 500 send korsi", [
-        {"transaction_id": "TX-B01", "timestamp": "2026-06-26T10:00:00Z", "type": "transfer", "amount": 500.0, "counterparty": "Someone", "status": "success"}
-    ])
+    req1 = make_request(
+        "TCK-B01",
+        "vul number e 500 send korsi",
+        [
+            {
+                "transaction_id": "TX-B01",
+                "timestamp": "2026-06-26T10:00:00Z",
+                "type": "transfer",
+                "amount": 500.0,
+                "counterparty": "Someone",
+                "status": "success",
+            }
+        ],
+    )
     res1 = analyze_ticket(req1)
     assert res1.case_type == CaseType.WRONG_TRANSFER
 
     # Bangla payment failed
-    req2 = make_request("TCK-B02", "টাকা কেটে নিয়েছে কিন্তু পেমেন্ট হয় নাই", [
-        {"transaction_id": "TX-B02", "timestamp": "2026-06-26T10:00:00Z", "type": "payment", "amount": 250.0, "counterparty": "Shop", "status": "failed"}
-    ])
+    req2 = make_request(
+        "TCK-B02",
+        "টাকা কেটে নিয়েছে কিন্তু পেমেন্ট হয় নাই",
+        [
+            {
+                "transaction_id": "TX-B02",
+                "timestamp": "2026-06-26T10:00:00Z",
+                "type": "payment",
+                "amount": 250.0,
+                "counterparty": "Shop",
+                "status": "failed",
+            }
+        ],
+    )
     res2 = analyze_ticket(req2)
     assert res2.case_type == CaseType.PAYMENT_FAILED
 
     # Mixed Banglish duplicate payment
-    req3 = make_request("TCK-B03", "dui bar money cut hoise", [
-        {"transaction_id": "TX-B03", "timestamp": "2026-06-26T10:00:00Z", "type": "payment", "amount": 300.0, "counterparty": "Shop", "status": "success"},
-        {"transaction_id": "TX-B04", "timestamp": "2026-06-26T10:05:00Z", "type": "payment", "amount": 300.0, "counterparty": "Shop", "status": "success"}
-    ])
+    req3 = make_request(
+        "TCK-B03",
+        "dui bar money cut hoise",
+        [
+            {
+                "transaction_id": "TX-B03",
+                "timestamp": "2026-06-26T10:00:00Z",
+                "type": "payment",
+                "amount": 300.0,
+                "counterparty": "Shop",
+                "status": "success",
+            },
+            {
+                "transaction_id": "TX-B04",
+                "timestamp": "2026-06-26T10:05:00Z",
+                "type": "payment",
+                "amount": 300.0,
+                "counterparty": "Shop",
+                "status": "success",
+            },
+        ],
+    )
     res3 = analyze_ticket(req3)
     assert res3.case_type == CaseType.DUPLICATE_PAYMENT
 
@@ -167,18 +212,40 @@ def test_edge_case_robustness():
     assert res1.evidence_verdict == EvidenceVerdict.INSUFFICIENT_DATA
 
     # Malformed dates
-    req2 = make_request("TCK-E02", "I mistakenly sent 5000.", [
-        {"transaction_id": "TX-E02", "timestamp": "invalid_date_format", "type": "transfer", "amount": 5000.0, "counterparty": "Shop", "status": "success"}
-    ])
+    req2 = make_request(
+        "TCK-E02",
+        "I mistakenly sent 5000.",
+        [
+            {
+                "transaction_id": "TX-E02",
+                "timestamp": "invalid_date_format",
+                "type": "transfer",
+                "amount": 5000.0,
+                "counterparty": "Shop",
+                "status": "success",
+            }
+        ],
+    )
     res2 = analyze_ticket(req2)
     assert res2.case_type == CaseType.WRONG_TRANSFER
     # Should resolve without crashing and fallback to matching
     assert res2.relevant_transaction_id == "TX-E02"
 
     # High amount escalation (> 50,000)
-    req3 = make_request("TCK-E03", "My payment failed of 65000.", [
-        {"transaction_id": "TX-E03", "timestamp": "2026-06-26T10:00:00Z", "type": "payment", "amount": 65000.0, "counterparty": "Car", "status": "failed"}
-    ])
+    req3 = make_request(
+        "TCK-E03",
+        "My payment failed of 65000.",
+        [
+            {
+                "transaction_id": "TX-E03",
+                "timestamp": "2026-06-26T10:00:00Z",
+                "type": "payment",
+                "amount": 65000.0,
+                "counterparty": "Car",
+                "status": "failed",
+            }
+        ],
+    )
     res3 = analyze_ticket(req3)
     assert res3.severity == Severity.CRITICAL
     assert "high_amount" in res3.reason_codes
