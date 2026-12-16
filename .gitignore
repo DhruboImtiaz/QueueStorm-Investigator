@@ -137,3 +137,9 @@ Thumbs.db
 .ruff_cache/
 .env.*
 !.env.example
+
+node_modules/
+.next/
+*.tsbuildinfo
+playwright-report/
+test-results/

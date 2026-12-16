@@ -33,10 +33,7 @@ class Result(TicketAnalyzeResponse):
     confidence_points: dict[str, int]
 
 
-@router.post("", status_code=201)
-def create(ticket: Ticket, access=Depends(authorized, scope="function")) -> Result:
-    now = datetime.now(UTC)
-    account, execute = access
+def run_investigation(ticket, account, execute, now) -> Result:
     rows = execute(
         """SELECT transaction_id, occurred_at AS timestamp, kind AS type,
                   amount_minor, counterparty, status, gateway, payment_reference, order_id
@@ -55,13 +52,20 @@ def create(ticket: Ticket, access=Depends(authorized, scope="function")) -> Resu
         for c in ranked[:5]
         if c.score > 0
     ]
-    result = Result(
+    return Result(
         **response.model_dump(),
         investigation_id=str(uuid4()),
         created_at=now,
         candidates=candidates,
         confidence_points=points,
     )
+
+
+@router.post("", status_code=201)
+def create(ticket: Ticket, access=Depends(authorized, scope="function")) -> Result:
+    now = datetime.now(UTC)
+    account, execute = access
+    result = run_investigation(ticket, account, execute, now)
     execute(
         """INSERT INTO qs_investigations
            (investigation_id, account_id, ticket_id, created_at, result_json)

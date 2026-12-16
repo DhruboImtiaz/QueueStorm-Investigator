@@ -1,0 +1,475 @@
+"""Organization onboarding, team management and scoped support operations."""
+
+import secrets
+import time
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from hashlib import sha256
+from typing import Annotated, Callable, Literal
+from uuid import uuid4
+
+from auth import verified_identity
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, ConfigDict, Field
+from routers.investigations import Ticket, run_investigation
+from sqlalchemy.exc import IntegrityError
+from storage import session, url
+
+router = APIRouter(prefix="/v1")
+bearer = HTTPBearer(auto_error=False)
+
+
+def key():
+    return str(uuid4())
+
+
+class Form(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class Name(Form):
+    name: str = Field(min_length=1, max_length=80)
+
+
+class Role(Form):
+    role: Literal["manager", "agent"]
+
+
+class Invitation(Role):
+    email: str = Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class Claim(Form):
+    token: str = Field(min_length=40, max_length=80)
+
+
+class NewTicket(Form):
+    customer: str | None = Field(default=None, min_length=1, max_length=100)
+    customer_id: str | None = Field(default=None, min_length=1, max_length=64)
+    complaint: str = Field(min_length=1, max_length=8000)
+
+
+class Assignment(Form):
+    user_id: str = Field(min_length=1, max_length=64)
+
+
+class Note(Form):
+    text: str = Field(min_length=1, max_length=3000)
+
+
+@dataclass
+class Actor:
+    uid: str
+    email: str
+    sql: Callable
+    postgres: bool
+
+    def bind(self, setting, value):
+        if self.postgres:
+            self.sql(
+                "SELECT set_config(:setting,:value,true)", {"setting": setting, "value": value}
+            )
+
+    def one(self, query, **args):
+        row = self.sql(query, args).fetchone()
+        return dict(row) if row else None
+
+    def all(self, query, **args):
+        return [dict(r) for r in self.sql(query, args)]
+
+    def require(self, org, *roles):
+        self.bind("qs.org_id", org)
+        row = self.one(
+            "SELECT role FROM qs_memberships WHERE org_id=:org AND user_id=:uid",
+            org=org,
+            uid=self.uid,
+        )
+        if not row:
+            raise HTTPException(404, "Workspace not found")
+        if roles and row["role"] not in roles:
+            raise HTTPException(403, "Insufficient permissions")
+        return row["role"]
+
+
+def current(credentials: HTTPAuthorizationCredentials = Depends(bearer)):
+    if not credentials:
+        raise HTTPException(401, "Sign in to continue")
+    uid, email = verified_identity(credentials.credentials)
+    if not email:
+        raise HTTPException(403, "Confirm your email first")
+    try:
+        with session() as execute:
+            actor = Actor(uid, email, execute, url().startswith("postgresql"))
+            if actor.postgres:
+                if actor.one("SELECT current_user AS name")["name"] != "qs_runtime":
+                    raise HTTPException(503, "Restricted database role required")
+                actor.bind("qs.user_id", uid)
+                actor.bind("qs.email", email)
+            yield actor
+    except IntegrityError as exc:
+        raise HTTPException(409, "Record already exists or is still in use") from exc
+
+
+User = Annotated[Actor, Depends(current, scope="function")]
+
+
+def ensure_profile(user):
+    user.sql(
+        """INSERT INTO qs_profiles (user_id,display_name) VALUES (:uid,:name)
+                ON CONFLICT(user_id) DO NOTHING""",
+        {"uid": user.uid, "name": user.email.split("@")[0][:80]},
+    )
+
+
+@router.get("/me")
+def me(user: User):
+    profile = user.one("SELECT display_name FROM qs_profiles WHERE user_id=:uid", uid=user.uid)
+    return {
+        "user_id": user.uid,
+        "email": user.email,
+        "name": profile["display_name"] if profile else user.email.split("@")[0],
+        "organizations": user.all(
+            """SELECT o.org_id,o.name,m.role FROM qs_organizations o
+            JOIN qs_memberships m ON o.org_id=m.org_id WHERE m.user_id=:uid ORDER BY o.name,o.org_id""",
+            uid=user.uid,
+        ),
+    }
+
+
+@router.put("/me")
+def edit_profile(body: Name, user: User):
+    ensure_profile(user)
+    user.sql(
+        "UPDATE qs_profiles SET display_name=:name WHERE user_id=:uid",
+        {"name": body.name, "uid": user.uid},
+    )
+    return me(user)
+
+
+@router.post("/organizations", status_code=201)
+def register(body: Name, user: User):
+    ensure_profile(user)
+    org = key()
+    user.sql(
+        "INSERT INTO qs_organizations (org_id,name,owner_id,created_at) VALUES (:org,:name,:uid,:at)",
+        {"org": org, "name": body.name, "uid": user.uid, "at": int(time.time())},
+    )
+    user.sql(
+        "INSERT INTO qs_memberships (org_id,user_id,role) VALUES (:org,:uid,'owner')",
+        {"org": org, "uid": user.uid},
+    )
+    return {"org_id": org, "name": body.name, "role": "owner"}
+
+
+@router.patch("/organizations/{org}")
+def rename(org: str, body: Name, user: User):
+    user.require(org, "owner")
+    user.sql(
+        "UPDATE qs_organizations SET name=:name WHERE org_id=:org", {"name": body.name, "org": org}
+    )
+    return {"name": body.name}
+
+
+@router.get("/organizations/{org}/team")
+def team(org: str, user: User):
+    role = user.require(org)
+    members = user.all(
+        """SELECT p.display_name,m.user_id,m.role FROM qs_memberships m JOIN qs_profiles p
+         ON m.user_id=p.user_id WHERE m.org_id=:org ORDER BY p.display_name""",
+        org=org,
+    )
+    invites = (
+        user.all(
+            """SELECT invite_id,email,role,expires_at FROM qs_invitations
+        WHERE org_id=:org AND accepted_by IS NULL ORDER BY expires_at DESC""",
+            org=org,
+        )
+        if role == "owner"
+        else []
+    )
+    return {"members": members, "invitations": invites}
+
+
+@router.patch("/organizations/{org}/members/{uid}")
+def change_role(org: str, uid: str, body: Role, user: User):
+    user.require(org, "owner")
+    row = user.one(
+        """UPDATE qs_memberships SET role=:role WHERE org_id=:org AND user_id=:uid
+        AND role<>'owner' RETURNING role""",
+        role=body.role,
+        org=org,
+        uid=uid,
+    )
+    if not row:
+        raise HTTPException(404, "Member cannot be edited")
+    return row
+
+
+@router.delete("/organizations/{org}/members/{uid}")
+def remove(org: str, uid: str, user: User):
+    user.require(org, "owner")
+    # Reassign outstanding work without discarding pending resolution notes.
+    user.sql(
+        """UPDATE qs_tickets SET assignee=CASE WHEN status='resolved' THEN NULL ELSE :owner END
+        WHERE org_id=:org AND assignee=:uid""",
+        {"org": org, "uid": uid, "owner": user.uid},
+    )
+    row = user.one(
+        """DELETE FROM qs_memberships WHERE org_id=:org AND user_id=:uid
+                    AND role<>'owner' RETURNING user_id""",
+        org=org,
+        uid=uid,
+    )
+    if not row:
+        raise HTTPException(404, "Member cannot be removed")
+    return row
+
+
+@router.post("/organizations/{org}/invitations", status_code=201)
+def invite(org: str, body: Invitation, user: User):
+    user.require(org, "owner")
+    email = body.email.lower()
+    if email == user.email:
+        raise HTTPException(409, "You already own this workspace")
+    now = int(time.time())
+    user.sql(
+        """DELETE FROM qs_invitations WHERE org_id=:org AND email=:email
+        AND expires_at<=:now AND accepted_by IS NULL""",
+        {"org": org, "email": email, "now": now},
+    )
+    token = secrets.token_urlsafe(32)
+    expires = now + 7 * 86400
+    user.sql(
+        """INSERT INTO qs_invitations (invite_id,org_id,email,role,token_hash,expires_at)
+         VALUES (:id,:org,:email,:role,:digest,:expires)""",
+        {
+            "id": key(),
+            "org": org,
+            "email": email,
+            "role": body.role,
+            "digest": sha256(token.encode()).hexdigest(),
+            "expires": expires,
+        },
+    )
+    return {"token": token, "expires_at": expires}
+
+
+@router.delete("/organizations/{org}/invitations/{invite_id}")
+def revoke(org: str, invite_id: str, user: User):
+    user.require(org, "owner")
+    row = user.one(
+        """DELETE FROM qs_invitations WHERE org_id=:org AND invite_id=:id
+        AND accepted_by IS NULL RETURNING invite_id""",
+        org=org,
+        id=invite_id,
+    )
+    if not row:
+        raise HTTPException(404, "Invitation not found")
+    return row
+
+
+@router.post("/invitations/accept")
+def accept(body: Claim, user: User):
+    digest = sha256(body.token.encode()).hexdigest()
+    user.bind("qs.invite", digest)
+    ensure_profile(user)
+    row = user.one(
+        """UPDATE qs_invitations SET accepted_by=:uid WHERE token_hash=:digest
+        AND email=:email AND accepted_by IS NULL AND expires_at>:now RETURNING org_id,role""",
+        uid=user.uid,
+        digest=digest,
+        email=user.email,
+        now=int(time.time()),
+    )
+    if not row:
+        raise HTTPException(404, "Invitation expired, already used, or for another email")
+    user.sql(
+        "INSERT INTO qs_memberships (org_id,user_id,role) VALUES (:org_id,:uid,:role)",
+        {**row, "uid": user.uid},
+    )
+    return row
+
+
+def visible(user, org, tid=None):
+    role = user.require(org)
+    condition = "t.org_id=:org"
+    args = {"org": org}
+    if role == "agent":
+        condition += " AND t.assignee=:uid"
+        args["uid"] = user.uid
+    if tid:
+        condition += " AND t.ticket_id=:ticket"
+        args["ticket"] = tid
+    return user.all(
+        f"""SELECT t.ticket_id,t.status,t.complaint,t.assignee,t.resolution,t.created_at,
+        c.name AS customer,c.account_id FROM qs_tickets t JOIN qs_customers c
+        ON t.org_id=c.org_id AND t.customer_id=c.customer_id WHERE {condition}
+        ORDER BY t.created_at DESC,t.ticket_id DESC LIMIT 100""",
+        **args,
+    )
+
+
+def ticket(user, org, tid):
+    rows = visible(user, org, tid)
+    if not rows:
+        raise HTTPException(404, "Ticket not found")
+    return rows[0]
+
+
+@router.get("/organizations/{org}/tickets")
+def tickets(org: str, user: User):
+    return [{k: v for k, v in r.items() if k != "account_id"} for r in visible(user, org)]
+
+
+@router.get("/organizations/{org}/customers")
+def customers(org: str, user: User):
+    user.require(org, "owner", "manager")
+    return user.all(
+        """SELECT customer_id,name FROM qs_customers WHERE org_id=:org
+      ORDER BY name,customer_id""",
+        org=org,
+    )
+
+
+@router.post("/organizations/{org}/tickets", status_code=201)
+def create_ticket(org: str, body: NewTicket, user: User):
+    user.require(org, "owner", "manager")
+    if bool(body.customer) == bool(body.customer_id):
+        raise HTTPException(422, "Choose an existing customer or enter a new name")
+    cid = body.customer_id or key()
+    tid = "QS-" + key()[:8].upper()
+    if body.customer_id:
+        if not user.one(
+            "SELECT 1 FROM qs_customers WHERE org_id=:org AND customer_id=:cid", org=org, cid=cid
+        ):
+            raise HTTPException(404, "Customer not found")
+    else:
+        user.sql(
+            "INSERT INTO qs_customers (org_id,customer_id,name) VALUES (:org,:cid,:name)",
+            {"org": org, "cid": cid, "name": body.customer},
+        )
+    user.sql(
+        """INSERT INTO qs_tickets (org_id,ticket_id,customer_id,complaint,status,created_at)
+        VALUES (:org,:tid,:cid,:complaint,'open',:now)""",
+        {"org": org, "tid": tid, "cid": cid, "complaint": body.complaint, "now": int(time.time())},
+    )
+    return {"ticket_id": tid}
+
+
+@router.get("/organizations/{org}/tickets/{tid}")
+def details(org: str, tid: str, user: User):
+    import json
+
+    data = ticket(user, org, tid)
+    data.pop("account_id")
+    result = user.one(
+        """SELECT result_json FROM qs_ticket_investigations WHERE org_id=:org AND ticket_id=:tid
+                    ORDER BY created_at DESC LIMIT 1""",
+        org=org,
+        tid=tid,
+    )
+    comments = user.all(
+        """SELECT c.body,c.created_at,p.display_name FROM qs_comments c
+                      JOIN qs_profiles p ON p.user_id=c.author WHERE c.org_id=:org AND c.ticket_id=:tid
+                      ORDER BY c.created_at""",
+        org=org,
+        tid=tid,
+    )
+    return {
+        **data,
+        "comments": comments,
+        "latest": json.loads(result["result_json"]) if result else None,
+    }
+
+
+@router.post("/organizations/{org}/tickets/{tid}/assign")
+def assign(org: str, tid: str, body: Assignment, user: User):
+    user.require(org, "owner", "manager")
+    if not user.one(
+        "SELECT 1 FROM qs_memberships WHERE org_id=:org AND user_id=:uid", org=org, uid=body.user_id
+    ):
+        raise HTTPException(404, "Member not found")
+    row = user.one(
+        """UPDATE qs_tickets SET assignee=:uid,status='assigned',resolution=NULL
+        WHERE org_id=:org AND ticket_id=:tid AND status<>'resolved' RETURNING status""",
+        org=org,
+        tid=tid,
+        uid=body.user_id,
+    )
+    if not row:
+        raise HTTPException(409, "Cannot assign this ticket")
+    return row
+
+
+@router.post("/organizations/{org}/tickets/{tid}/comments", status_code=201)
+def comment(org: str, tid: str, body: Note, user: User):
+    ticket(user, org, tid)
+    user.sql(
+        """INSERT INTO qs_comments (org_id,ticket_id,comment_id,author,body,created_at)
+        VALUES (:org,:tid,:id,:uid,:text,:at)""",
+        {
+            "org": org,
+            "tid": tid,
+            "id": key(),
+            "uid": user.uid,
+            "text": body.text,
+            "at": int(time.time()),
+        },
+    )
+    return {"saved": True}
+
+
+@router.post("/organizations/{org}/tickets/{tid}/investigate", status_code=201)
+def investigate(org: str, tid: str, user: User):
+    t = ticket(user, org, tid)
+    result = run_investigation(
+        Ticket(ticket_id=tid, complaint=t["complaint"]),
+        t["account_id"],
+        user.sql,
+        datetime.now(UTC),
+    )
+    args = {"org": org, "tid": tid, "id": result.investigation_id}
+    user.sql(
+        """INSERT INTO qs_ticket_investigations
+        (org_id,ticket_id,investigation_id,investigator,result_json,created_at)
+        VALUES (:org,:tid,:id,:uid,:result,:at)""",
+        {**args, "uid": user.uid, "result": result.model_dump_json(), "at": time.time_ns()},
+    )
+    for reason in set(result.reason_codes):
+        user.sql(
+            """INSERT INTO qs_evidence (org_id,ticket_id,investigation_id,reason)
+             VALUES (:org,:tid,:id,:reason)""",
+            {**args, "reason": reason},
+        )
+    return result
+
+
+@router.post("/organizations/{org}/tickets/{tid}/submit")
+def submit(org: str, tid: str, body: Note, user: User):
+    ticket(user, org, tid)
+    row = user.one(
+        """UPDATE qs_tickets SET status='review',resolution=:note WHERE org_id=:org
+        AND ticket_id=:tid AND assignee=:uid AND status='assigned' RETURNING status""",
+        org=org,
+        tid=tid,
+        uid=user.uid,
+        note=body.text,
+    )
+    if not row:
+        raise HTTPException(409, "Only the assignee can submit an assigned ticket")
+    return row
+
+
+@router.post("/organizations/{org}/tickets/{tid}/approve")
+def approve(org: str, tid: str, user: User):
+    user.require(org, "owner", "manager")
+    row = user.one(
+        """UPDATE qs_tickets SET status='resolved' WHERE org_id=:org AND ticket_id=:tid
+      AND status='review' RETURNING status""",
+        org=org,
+        tid=tid,
+    )
+    if not row:
+        raise HTTPException(409, "Ticket must be awaiting review")
+    return row
