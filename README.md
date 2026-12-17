@@ -1,15 +1,66 @@
 # QueueStorm Investigator
 
-QueueStorm investigates payment complaints using account records and English, Bangla and Banglish rules. Phase 0 keeps the original sandbox endpoint and adds stored investigations. Use synthetic data while authorization and deployment are under development.
+QueueStorm helps support teams investigate payment complaints in English, Bangla and Banglish. Agents can check a complaint against stored transactions, record evidence and submit a resolution for review.
+
+[Open the live demo](https://queuestorm.netlify.app/) · [Workspace guide](docs/workspaces.md) · [Deployment guide](docs/hosting.md)
+
+Use synthetic data in the demo. A new customer has no linked payment history. An investigation can report insufficient evidence until an administrator verifies and links the customer's account.
+
+## Current architecture
+
+**Phase 1 is live.** Each organization has its own team, customers and ticket queue. A user can belong to several organizations and hold a different role in each.
+
+```mermaid
+flowchart TD
+    Browser["Support team · Browser"]
+    Web["Netlify · Next.js dashboard"]
+    API["Render · FastAPI"]
+    Auth["Supabase Auth"]
+    DB[("Supabase PostgreSQL")]
+    Browser -->|Sign in| Auth
+    Browser -->|Dashboard and /api/v1 requests| Web
+    Web -->|Forward to /v1 with access token| API
+    API -->|Verify identity| Auth
+    API -->|SQLAlchemy as qs_runtime over TLS| DB
+```
+
+- **Access.** FastAPI verifies the access token and checks organization membership, role and assignment. PostgreSQL applies row-level policies using the identity the API sets for each transaction. Only the backend needs database credentials.
+- **Investigation.** The API ranks transactions from the customer's linked account against the complaint. It saves the result and evidence reasons with the ticket. The browser cannot supply transaction history to the workspace API.
+- **Review.** Owners and managers assign tickets. Support agents see only their assigned tickets. The assignee proposes a resolution, then an owner or manager approves it or returns it for changes. Approval updates the ticket without moving money.
+
+| Completed phase | What shipped |
+| --- | --- |
+| 0 · Investigation API | Account-linked transaction matching, stored results and investigation history |
+| 1 · Workspaces | Supabase sign-in, invitations, role-based access, organization isolation, ticket dashboard, internal notes and review |
+
+The hosted database uses Alembic revision `003`. See [how matching works](docs/architecture.md), [Supabase setup](docs/architecture.md#supabase-setup) and [workspace permissions and limits](docs/workspaces.md).
 
 ## Run locally
 
-From the repository root with Python 3.11 or newer, create a virtual environment if needed. The SQLite demo requires no cloud credentials.
+### Workspace dashboard
+
+Use Python 3.11 or newer and Node.js 24. From the repository root, install dependencies in a fresh checkout.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
+(cd apps/web && npm ci)
+```
+
+If `apps/web/.env.local` is missing, copy [the example](apps/web/.env.example) there. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for your test project. Keep database credentials out of the frontend.
+
+```bash
+.venv/bin/python scripts/dev.py
+```
+
+Open [the local dashboard](http://127.0.0.1:3011), sign in and create a workspace. The launcher starts FastAPI on port 8011 and migrates a separate SQLite database, `workspace.sqlite3`. Sign-in and confirmation emails use the configured Supabase project. Workspace data stays local. Stop both servers with Ctrl+C.
+
+### Standalone investigation API
+
+The SQLite demo runs without cloud credentials. It requires only the Python installation steps above. With the virtual environment active and the default development settings, run the following commands from the repository root.
+
+```bash
 alembic upgrade head
 PYTHONPATH=apps/api python database/seeds/demo.py
 uvicorn app:app --reload
@@ -30,7 +81,7 @@ Expect a 201 response with transaction TX-1. **GET /investigations/T1** returns 
 | POST /investigations | Bearer token | Investigate a ticket using stored transactions |
 | GET /investigations/{ticket_id} | Bearer token | Read saved responses |
 
-## Local PostgreSQL
+### Local PostgreSQL
 
 Run `docker compose up --build` with Docker Compose. In another terminal run `docker compose exec -e ALLOW_DEMO_SEED=1 -e PYTHONPATH=apps/api api python database/seeds/demo.py` to generate a token. Compose uses a local development password and a persistent volume. Keep the demo seed away from live databases.
 
@@ -40,32 +91,11 @@ Run `docker compose up --build` with Docker Compose. In another terminal run `do
 python -m pytest -q
 ruff check .
 ruff format --check .
+(cd apps/web && npm run typecheck && npm run build)
 ```
 
-The test suite uses isolated SQLite databases. GitHub Actions also runs migrations and a create/read smoke test on disposable PostgreSQL. See [architecture and deployment limits](docs/architecture.md).
+Python tests use isolated SQLite databases. GitHub Actions checks migrations, role policies and persistence on disposable PostgreSQL. A separate job type-checks and builds the Next.js app.
 
 ### Container persistence check
 
 Run `python3 tests/docker_check.py` with Docker running. It builds a temporary Compose project, binds a random loopback port, seeds a synthetic payment, checks authorization and recreates both containers. The saved investigation must still match the original response. Cleanup removes the temporary project's containers, volume and local API image. The development database is separate.
-
-### Supabase
-
-The API accepts a Supabase access token in production. Follow [production setup and account assignment](docs/architecture.md#supabase-setup) before enabling it. The Compose file is for local development only.
-
-## Phase 1 workspaces
-
-The Next.js dashboard and FastAPI workspace routes use Supabase Auth. Each signed-in user can create a business or accept an invitation. Membership determines which tickets and team settings they can access.
-
-For a local preview, install the Python development dependencies above and run `npm ci` in `apps/web`. Copy `apps/web/.env.example` to `apps/web/.env.local` and set the Supabase project URL and publishable key. Never put database credentials in this file. From the repository root run
-
-```bash
-.venv/bin/python scripts/dev.py
-```
-
-Open [QueueStorm](http://127.0.0.1:3011). The launcher uses real Supabase sign-in, local FastAPI on port 8011 and a dedicated SQLite file named `workspace.sqlite3`. Account creation and email confirmation use the configured Supabase Auth project. Workspace records stay on your computer. Stop both servers with Ctrl+C.
-
-See the [workspace guide](docs/workspaces.md) for permissions, invitations, production migration notes and verification.
-
-### Hosting
-
-See [Netlify and Render deployment](docs/hosting.md) for the frontend build, API settings, access checks and rollback. The local development launcher is separate from the hosted setup.
