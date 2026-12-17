@@ -11,7 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from storage import session
 
 
-def verified_user(token: str) -> str:
+def verified_identity(token: str) -> tuple[str, str | None]:
     base = os.getenv("SUPABASE_URL", "").rstrip("/")
     key = os.getenv("SUPABASE_PUBLISHABLE_KEY", "")
     if not re.fullmatch(r"https://[a-z0-9-]+\.supabase\.co", base) or not key.startswith(
@@ -33,9 +33,14 @@ def verified_user(token: str) -> str:
         user = response.json()
         if not isinstance(user, dict) or user.get("is_anonymous"):
             raise HTTPException(403, "A registered user is required")
-        return str(UUID(str(user["id"])))
+        email = user.get("email") if user.get("email_confirmed_at") else None
+        return str(UUID(str(user["id"]))), email.strip().lower() if isinstance(email, str) else None
     except (httpx.HTTPError, ValueError, KeyError) as exc:
         raise HTTPException(503, "Authentication unavailable") from exc
+
+
+def verified_user(token: str) -> str:
+    return verified_identity(token)[0]
 
 
 def authorized(credentials: HTTPAuthorizationCredentials = Depends(HTTPBearer(auto_error=False))):

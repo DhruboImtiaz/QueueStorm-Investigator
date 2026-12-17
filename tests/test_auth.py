@@ -2,7 +2,7 @@ from unittest.mock import patch
 
 import httpx
 import pytest
-from auth import verified_user
+from auth import verified_identity, verified_user
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
@@ -58,3 +58,16 @@ def test_bad_config_never_forwards_token(monkeypatch):
         verified_user("token")
     assert error.value.status_code == 503
     get.assert_not_called()
+
+
+def test_invitation_identity_requires_confirmed_supabase_email():
+    user = {
+        "id": UID,
+        "email": "Person@Example.test",
+        "user_metadata": {"email": "owner@example.test", "email_confirmed_at": "fake"},
+    }
+    with patch("auth.httpx.get", return_value=answer(200, user)):
+        assert verified_identity("token") == (UID, None)
+    user["email_confirmed_at"] = "2026-01-01T00:00:00Z"
+    with patch("auth.httpx.get", return_value=answer(200, user)):
+        assert verified_identity("token") == (UID, "person@example.test")

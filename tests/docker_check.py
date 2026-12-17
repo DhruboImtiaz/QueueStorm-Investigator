@@ -66,7 +66,8 @@ def main():
             ],
             cwd=root,
             check=True,
-            input=(root / "tests/policies.sql").read_text(),
+            input=(root / "tests/policies.sql").read_text()
+            + (root / "tests/workspace_policies.sql").read_text(),
             text=True,
         )
         print("PASS: restricted database role and cross-account policies", flush=True)

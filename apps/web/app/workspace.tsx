@@ -1,0 +1,778 @@
+"use client";
+import {
+  useEffect,
+  useState,
+  useRef,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import {
+  Activity,
+  ArrowRight,
+  Check,
+  ChevronRight,
+  ClipboardCopy,
+  Inbox,
+  LayoutDashboard,
+  LogOut,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings2,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
+import {
+  api,
+  ApiError,
+  roles,
+  states,
+  type Customer,
+  type Detail,
+  type Org,
+  type Profile,
+  type Team,
+  type Ticket,
+} from "./api";
+import Brand from "./brand";
+
+type Props = {
+  profile: Profile;
+  org: Org;
+  select: (id: string) => void;
+  create: () => void;
+  reload: () => void;
+  logout: () => void;
+};
+const nav = [
+  ["Overview", LayoutDashboard],
+  ["Tickets", Inbox],
+  ["Team", Users],
+  ["Settings", Settings2],
+] as const;
+function Dialog({
+  title,
+  close,
+  children,
+}: {
+  title: string;
+  close: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = ref.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-label={title}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+    >
+      <div className="row">
+        <h2>{title}</h2>
+        <button aria-label="Close" onClick={close}>
+          <X size={18} />
+        </button>
+      </div>
+      {children}
+    </dialog>
+  );
+}
+function Choices() {
+  return (
+    <>
+      <option value="agent">Support agent</option>
+      <option value="manager">Manager</option>
+    </>
+  );
+}
+export default function Workspace({
+  org,
+  profile,
+  select,
+  create,
+  reload,
+  logout,
+}: Props) {
+  const [tab, setTab] = useState("Overview"),
+    [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false),
+    [loading, setLoading] = useState(true);
+  const [tickets, setTickets] = useState<Ticket[]>([]),
+    [team, setTeam] = useState<Team>({ members: [], invitations: [] }),
+    [customers, setCustomers] = useState<Customer[]>([]);
+  const [filter, setFilter] = useState(""),
+    [query, setQuery] = useState(""),
+    [modal, setModal] = useState(""),
+    [detail, setDetail] = useState<Detail | null>(null);
+  const [share, setShare] = useState(""),
+    [customer, setCustomer] = useState("");
+  const owner = org.role === "owner",
+    manage = org.role !== "agent",
+    root = "/organizations/" + org.org_id;
+  const isOverview = tab === "Overview",
+    isQueue = isOverview || tab === "Tickets";
+  const filtered = tickets.filter(
+    (t) =>
+      (!filter || t.status === filter) &&
+      [t.ticket_id, t.customer, t.complaint].some((v) =>
+        v.toLowerCase().includes(query.toLowerCase()),
+      ),
+  );
+  const member = (id: string | null) =>
+    team.members.find((m) => m.user_id === id)?.display_name || "Unassigned";
+  const title = modal === "view" ? detail?.ticket_id || "Ticket" : modal;
+  const activeTicket = "/tickets/" + detail?.ticket_id;
+  async function load() {
+    const [queue, people, clients] = await Promise.all([
+      api<Ticket[]>(root + "/tickets"),
+      api<Team>(root + "/team"),
+      manage ? api<Customer[]>(root + "/customers") : Promise.resolve([]),
+    ]);
+    setTickets(queue);
+    setTeam(people);
+    setCustomers(clients);
+  }
+  function handleFailure(e: unknown) {
+    if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
+      // A removed member or reassigned agent may still have a ticket open.
+      setDetail(null);
+      setModal("");
+      setShare("");
+      setCustomer("");
+      setTickets([]);
+      setTeam({ members: [], invitations: [] });
+      setCustomers([]);
+      reload();
+      setError(
+        "Access may have changed. Refresh to reload the available records.",
+      );
+      return;
+    }
+    setError(e instanceof Error ? e.message : "Request failed");
+  }
+  useEffect(() => {
+    load()
+      .catch(handleFailure)
+      .finally(() => setLoading(false));
+  }, [root]);
+  async function action(fn: () => Promise<void>) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await fn();
+    } catch (e) {
+      handleFailure(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function close() {
+    if (!busy) {
+      setModal("");
+      setDetail(null);
+      setShare("");
+      setCustomer("");
+      setError("");
+    }
+  }
+  function go(page: string, status = "") {
+    setFilter(status);
+    setQuery("");
+    setTab(page);
+    setNotice("");
+    setError("");
+  }
+  function form(fn: (fields: Record<string, string>) => Promise<void>) {
+    return (e: FormEvent<HTMLFormElement>) => {
+      e.preventDefault();
+      const el = e.currentTarget;
+      const data = Object.fromEntries(new FormData(el)) as Record<
+        string,
+        string
+      >;
+      void action(async () => {
+        await fn(data);
+        if (el.elements.namedItem("text")) el.reset();
+      });
+    };
+  }
+  async function update(path: string, method: string, body?: unknown) {
+    await api(root + path, method, body);
+    await load();
+    if (detail) setDetail(await api<Detail>(root + activeTicket));
+  }
+  const feedback = error ? (
+    <div className="alert" role="alert">
+      {error}
+    </div>
+  ) : notice ? (
+    <p role="status">{notice}</p>
+  ) : null;
+  return (
+    <main className="shell">
+      <aside>
+        <Brand />
+        <select
+          aria-label="Current organization"
+          value={org.org_id}
+          onChange={(e) =>
+            e.target.value === "new" ? create() : select(e.target.value)
+          }
+          disabled={busy}
+        >
+          {profile.organizations.map((o) => (
+            <option key={o.org_id} value={o.org_id}>
+              {o.name}
+            </option>
+          ))}
+          <option value="new">+ New workspace</option>
+        </select>
+        <nav>
+          {nav.map(([name, Icon]) => (
+            <button
+              key={name}
+              className={tab === name ? "selected" : ""}
+              onClick={() => go(name)}
+            >
+              <Icon size={18} />
+              {name}
+            </button>
+          ))}
+        </nav>
+        <div className="identity">
+          <span className="avatar">{profile.name[0]?.toUpperCase()}</span>
+          <div>
+            <b>{profile.name}</b>
+            <small>{roles[org.role]}</small>
+          </div>
+          <button aria-label="Sign out" onClick={logout}>
+            <LogOut size={17} />
+          </button>
+        </div>
+      </aside>
+      <section className="desk">
+        <header>
+          <div className="crumb">
+            {org.name} <ChevronRight size={14} /> {tab}
+          </div>
+          <button
+            aria-label="Refresh"
+            disabled={busy}
+            onClick={() =>
+              action(async () => {
+                reload();
+                await load();
+              })
+            }
+          >
+            <RefreshCw size={16} />
+          </button>
+        </header>
+        <div className="content">
+          <div className="row">
+            <div>
+              <h1>{isOverview ? "Queue overview" : tab}</h1>
+              <p>
+                {isQueue
+                  ? manage
+                    ? "Review payment complaints across your team."
+                    : "Review tickets assigned to you."
+                  : tab === "Team"
+                    ? "Workspace members and access levels."
+                    : "Your profile and workspace preferences."}
+              </p>
+            </div>
+            {manage && isQueue ? (
+              <button
+                className="primary"
+                onClick={() => setModal("New ticket")}
+              >
+                <Plus size={17} />
+                New ticket
+              </button>
+            ) : tab === "Team" && owner ? (
+              <button
+                className="primary"
+                onClick={() => setModal("Invite teammate")}
+              >
+                <UserPlus size={17} />
+                Invite teammate
+              </button>
+            ) : null}
+          </div>
+          {!modal && feedback}
+          {loading ? (
+            <p>Loading workspace…</p>
+          ) : isQueue ? (
+            <>
+              {isOverview && (
+                <div className="stats">
+                  {Object.entries(states).map(([k, label]) => (
+                    <button key={k} onClick={() => go("Tickets", k)}>
+                      <span>
+                        <i className={k} />
+                        {label}
+                      </span>
+                      <strong>
+                        {tickets.filter((t) => t.status === k).length}
+                      </strong>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <section className="card">
+                <div className="row toolbar">
+                  <h3>{isOverview ? "Recent tickets" : "Ticket queue"}</h3>
+                  {isOverview ? (
+                    <button className="link" onClick={() => go("Tickets")}>
+                      View all <ArrowRight size={14} />
+                    </button>
+                  ) : (
+                    <div className="tools">
+                      <label className="search">
+                        <Search size={16} />
+                        <input
+                          aria-label="Search tickets"
+                          placeholder="Search tickets"
+                          value={query}
+                          onChange={(e) => setQuery(e.target.value)}
+                        />
+                      </label>
+                      <select
+                        aria-label="Filter by status"
+                        value={filter}
+                        onChange={(e) => setFilter(e.target.value)}
+                      >
+                        <option value="">All statuses</option>
+                        {Object.entries(states).map(([k, v]) => (
+                          <option value={k} key={k}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+                {filtered.length === 0 ? (
+                  <div className="empty">
+                    <Inbox size={29} />
+                    <h3>
+                      {tickets.length ? "No matches" : "Your queue is clear"}
+                    </h3>
+                    <p>
+                      {tickets.length
+                        ? "Try a different search or filter."
+                        : manage
+                          ? "Create a ticket when a customer reports a payment issue."
+                          : "Your assigned tickets will appear here."}
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    {filtered.slice(0, isOverview ? 6 : 100).map((t) => (
+                      <button
+                        className="ticket"
+                        key={t.ticket_id}
+                        disabled={busy}
+                        onClick={() =>
+                          action(async () => {
+                            setDetail(
+                              await api<Detail>(
+                                root + "/tickets/" + t.ticket_id,
+                              ),
+                            );
+                            setModal("view");
+                          })
+                        }
+                      >
+                        <div>
+                          <small>
+                            {t.ticket_id} ·{" "}
+                            {new Date(t.created_at * 1000).toLocaleDateString()}
+                          </small>
+                          <b>{t.customer}</b>
+                          <span>{t.complaint}</span>
+                        </div>
+                        <span className="assignee">{member(t.assignee)}</span>
+                        <span className="badge">
+                          <i className={t.status} />
+                          {states[t.status]}
+                        </span>
+                        <ChevronRight size={16} />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+              {tickets.length >= 100 && (
+                <p>
+                  Showing the 100 most recent tickets. Counts and filters apply
+                  to this selection.
+                </p>
+              )}
+            </>
+          ) : tab === "Team" ? (
+            <>
+              <section className="card">
+                <h3>Members · {team.members.length}</h3>
+                {team.members.map((m) => (
+                  <div className="person" key={m.user_id}>
+                    <span className="avatar">
+                      {m.display_name[0]?.toUpperCase()}
+                    </span>
+                    <b>
+                      {m.display_name}
+                      {m.user_id === profile.user_id ? " (you)" : ""}
+                    </b>
+                    {owner && m.role !== "owner" ? (
+                      <>
+                        <select
+                          disabled={busy}
+                          aria-label={"Role of " + m.display_name}
+                          value={m.role}
+                          onChange={(e) =>
+                            action(() =>
+                              update("/members/" + m.user_id, "PATCH", {
+                                role: e.target.value,
+                              }),
+                            )
+                          }
+                        >
+                          <Choices />
+                        </select>
+                        <button
+                          className="danger"
+                          disabled={busy}
+                          onClick={() => {
+                            if (
+                              confirm(
+                                "Remove " +
+                                  m.display_name +
+                                  "? Their outstanding tickets will transfer to you.",
+                              )
+                            )
+                              void action(() =>
+                                update("/members/" + m.user_id, "DELETE"),
+                              );
+                          }}
+                        >
+                          Remove
+                        </button>
+                      </>
+                    ) : (
+                      <span>{roles[m.role]}</span>
+                    )}
+                  </div>
+                ))}
+              </section>
+              {owner && team.invitations.length > 0 && (
+                <section className="card">
+                  <h3>Invitations</h3>
+                  {team.invitations.map((i) => (
+                    <div className="person" key={i.invite_id}>
+                      <div>
+                        <b>{i.email}</b>
+                        <small>
+                          {roles[i.role]} ·{" "}
+                          {i.expires_at * 1000 < Date.now()
+                            ? "Expired"
+                            : "Expires " +
+                              new Date(
+                                i.expires_at * 1000,
+                              ).toLocaleDateString()}
+                        </small>
+                      </div>
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          action(() =>
+                            update("/invitations/" + i.invite_id, "DELETE"),
+                          )
+                        }
+                      >
+                        Revoke
+                      </button>
+                    </div>
+                  ))}
+                </section>
+              )}
+            </>
+          ) : (
+            <div className="settings">
+              {["Profile", ...(owner ? ["Organization"] : [])].map(
+                (section) => (
+                  <section key={section} className="card">
+                    <h3>{section}</h3>
+                    <form
+                      onSubmit={form(async (body) => {
+                        await api(
+                          section === "Profile" ? "/me" : root,
+                          section === "Profile" ? "PUT" : "PATCH",
+                          body,
+                        );
+                        reload();
+                        setNotice(section + " updated.");
+                      })}
+                    >
+                      <label>
+                        {section === "Profile"
+                          ? "Display name"
+                          : "Organization name"}
+                        <input
+                          name="name"
+                          required
+                          maxLength={80}
+                          defaultValue={
+                            section === "Profile" ? profile.name : org.name
+                          }
+                        />
+                      </label>
+                      {section === "Profile" && <p>{profile.email}</p>}
+                      <button disabled={busy}>Save changes</button>
+                    </form>
+                  </section>
+                ),
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+      {modal && (
+        <Dialog title={title} close={close}>
+          {feedback}
+          {modal === "New ticket" ? (
+            <form
+              onSubmit={form(async (body) => {
+                await update("/tickets", "POST", body);
+                setModal("");
+                setCustomer("");
+                go("Tickets");
+              })}
+            >
+              <label>
+                Customer
+                <select
+                  value={customer}
+                  onChange={(e) => setCustomer(e.target.value)}
+                  name={customer ? "customer_id" : undefined}
+                >
+                  <option value="">New customer</option>
+                  {customers.map((c) => (
+                    <option value={c.customer_id} key={c.customer_id}>
+                      {c.name} · {c.customer_id.slice(0, 6)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {!customer && (
+                <label>
+                  Customer name
+                  <input name="customer" required maxLength={100} />
+                </label>
+              )}
+              <label>
+                Complaint
+                <textarea name="complaint" required maxLength={8000} rows={5} />
+              </label>
+              <button disabled={busy} className="primary">
+                Create ticket
+              </button>
+            </form>
+          ) : modal === "Invite teammate" ? (
+            share ? (
+              <div>
+                <p>
+                  Share this link privately. Only the invited email can use it,
+                  once within seven days. Copy it before closing.
+                </p>
+                <input
+                  aria-label="Invitation link"
+                  readOnly
+                  value={share}
+                  onFocus={(e) => e.target.select()}
+                />
+                <button
+                  className="primary"
+                  onClick={() =>
+                    action(async () => {
+                      await navigator.clipboard.writeText(share);
+                      setNotice("Link copied.");
+                    })
+                  }
+                >
+                  <ClipboardCopy size={16} />
+                  Copy link
+                </button>
+              </div>
+            ) : (
+              <form
+                onSubmit={form(async (body) => {
+                  const r = await api<{ token: string }>(
+                    root + "/invitations",
+                    "POST",
+                    body,
+                  );
+                  setShare(location.origin + "/#invite=" + r.token);
+                  await load();
+                })}
+              >
+                <label>
+                  Work email
+                  <input type="email" name="email" required />
+                </label>
+                <label>
+                  Role
+                  <select name="role">
+                    <Choices />
+                  </select>
+                </label>
+                <p>Create a private link to send to your teammate.</p>
+                <button disabled={busy} className="primary">
+                  Create invitation
+                </button>
+              </form>
+            )
+          ) : (
+            detail && (
+              <div className="detail">
+                <span className="badge">
+                  <i className={detail.status} />
+                  {states[detail.status]}
+                </span>
+                <h3>{detail.customer}</h3>
+                <p>{detail.complaint}</p>
+                {manage && detail.status !== "resolved" ? (
+                  <form
+                    className="inline"
+                    onSubmit={form((body) =>
+                      update(activeTicket + "/assign", "POST", body),
+                    )}
+                  >
+                    <select
+                      key={detail.assignee}
+                      aria-label="Assign to"
+                      name="user_id"
+                      defaultValue={detail.assignee || ""}
+                      required
+                    >
+                      <option value="" disabled>
+                        Choose teammate
+                      </option>
+                      {team.members.map((m) => (
+                        <option key={m.user_id} value={m.user_id}>
+                          {m.display_name}
+                        </option>
+                      ))}
+                    </select>
+                    <button disabled={busy}>
+                      {detail.status === "review"
+                        ? "Return to queue"
+                        : "Assign"}
+                    </button>
+                  </form>
+                ) : (
+                  <p>Assignee · {member(detail.assignee)}</p>
+                )}
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() =>
+                    action(() => update(activeTicket + "/investigate", "POST"))
+                  }
+                >
+                  <Activity size={17} />
+                  Run investigation
+                </button>
+                {detail.latest && (
+                  <div className="evidence">
+                    <strong>
+                      {detail.latest.case_type.replaceAll("_", " ")} ·{" "}
+                      {detail.latest.evidence_verdict.replaceAll("_", " ")}
+                    </strong>
+                    <p>
+                      {detail.latest.relevant_transaction_id
+                        ? "Matched transaction · " +
+                          detail.latest.relevant_transaction_id
+                        : "No matching transaction"}
+                      {detail.latest.human_review_required &&
+                        " · Human review required"}
+                    </p>
+                    <p>{detail.latest.agent_summary}</p>
+                    <p>{detail.latest.recommended_next_action}</p>
+                    <small>
+                      {detail.latest.reason_codes
+                        .join(" · ")
+                        .replaceAll("_", " ")}
+                    </small>
+                  </div>
+                )}
+                {detail.status === "assigned" &&
+                  detail.assignee === profile.user_id && (
+                    <form
+                      onSubmit={form((body) =>
+                        update(activeTicket + "/submit", "POST", body),
+                      )}
+                    >
+                      <label>
+                        Proposed resolution
+                        <textarea required name="text" maxLength={3000} />
+                      </label>
+                      <button disabled={busy}>Submit for review</button>
+                    </form>
+                  )}
+                {detail.resolution && (
+                  <>
+                    <h3>Resolution</h3>
+                    <p>{detail.resolution}</p>
+                  </>
+                )}
+                {manage && detail.status === "review" && (
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      action(() => update(activeTicket + "/approve", "POST"))
+                    }
+                  >
+                    <Check size={15} />
+                    Approve resolution
+                  </button>
+                )}
+                <h3>Internal notes</h3>
+                {detail.comments.map((c, i) => (
+                  <p key={i}>
+                    <b>{c.display_name}</b> · {c.body}
+                  </p>
+                ))}
+                <form
+                  className="inline"
+                  onSubmit={form((body) =>
+                    update(activeTicket + "/comments", "POST", body),
+                  )}
+                >
+                  <input
+                    name="text"
+                    aria-label="Internal note"
+                    placeholder="Add a note"
+                    required
+                    maxLength={3000}
+                  />
+                  <button disabled={busy}>Add</button>
+                </form>
+              </div>
+            )
+          )}
+        </Dialog>
+      )}
+    </main>
+  );
+}
