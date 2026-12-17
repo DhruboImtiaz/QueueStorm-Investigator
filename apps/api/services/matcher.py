@@ -215,7 +215,9 @@ def rank_transactions(complaint: str, history: list[Transaction], today: date):
         for field in ("transaction_id", "payment_reference", "order_id"):
             value = getattr(txn, field, None)
             if value and re.search(
-                r"(?<![\w-])" + re.escape(value) + r"(?![\w-])", complaint, re.IGNORECASE
+                r"(?<![\w-])(?<!\w[./:])" + re.escape(value) + r"(?![\w-]|[./:]\w)",
+                complaint,
+                re.IGNORECASE,
             ):
                 points[field] = 180
                 break

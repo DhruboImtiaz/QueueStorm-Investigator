@@ -329,13 +329,16 @@ def tickets(org: str, user: User):
 @router.get("/organizations/{org}/customers")
 def customers(org: str, user: User):
     user.require(org, "owner", "manager")
-    return user.all(
+    rows = user.all(
         """SELECT customer_id,name, (account_id IS NULL AND NOT EXISTS (
       SELECT 1 FROM qs_simulated_payments s WHERE s.customer_id=c.customer_id AND s.org_id=c.org_id
       )) AS can_import FROM qs_customers c WHERE c.org_id=:org
       ORDER BY name,customer_id""",
         org=org,
     )
+    for row in rows:
+        row["can_import"] = bool(row["can_import"])
+    return rows
 
 
 @router.post("/organizations/{org}/tickets", status_code=201)

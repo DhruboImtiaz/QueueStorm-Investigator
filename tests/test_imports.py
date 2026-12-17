@@ -40,6 +40,7 @@ def test_import_to_ticket_and_verified_precedence(api):
     call("alice", "POST", a + "/imports", commit, 409)
     result = call("manager", "POST", a + "/imports", commit, 201)
     cid = result["customer_id"]
+    assert call("alice", "GET", a + "/customers")[0]["can_import"] is True
     batch = call("alice", "GET", a + "/imports")["items"][0]
     assert batch["added"] == 3 and batch["customer_id"] == cid and batch["imported_by"] == "manager"
     assert "content" not in batch
@@ -59,6 +60,8 @@ def test_import_to_ticket_and_verified_precedence(api):
     match = call("agent", "POST", ticket + "/investigate", status=201)
     assert match["relevant_transaction_id"] == "TX-101" and match["human_review_required"]
     assert "unverified_csv_history" in match["reason_codes"]
+    assert "Unverified CSV" in match["agent_summary"] and "failed" in match["agent_summary"]
+    assert "confirmed" not in match["customer_reply"]
     assert call("agent", "GET", ticket)["latest"] == match
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT count(*) FROM qs_transactions").fetchone() == (0,)
@@ -197,3 +200,54 @@ def test_batch_limit_and_paging(api):
     assert len(preview["sample"]) == 5 and preview["added"] == 1000
     cid = call("alice", "POST", a + "/imports", commit, 201)["customer_id"]
     assert review(call, a, payload(call, a, content, customer=cid))[0]["skipped"] == 1000
+
+
+def imported_result(api, content, complaint):
+    call, _ = api
+    root = org(call, "alice")
+    _, commit = review(call, root, payload(call, root, content))
+    cid = call("alice", "POST", root + "/imports", commit, 201)["customer_id"]
+    ticket = call(
+        "alice", "POST", root + "/tickets", {"customer_id": cid, "complaint": complaint}, 201
+    )
+    return call(
+        "alice", "POST", root + "/tickets/" + ticket["ticket_id"] + "/investigate", status=201
+    )
+
+
+@pytest.mark.parametrize(
+    "status,order", [("failed", "ORDER-2"), ("pending", "ORDER-2"), ("success", "ORDER-4")]
+)
+def test_retries_and_separate_orders_are_not_duplicate_charges(api, status, order):
+    other = SECOND.replace("102", "104").replace("success", status).replace("ORDER-2", order)
+    result = imported_result(
+        api, "\n".join([HEADER, SECOND, other]), "I was charged twice, PAY-102."
+    )
+    assert result["relevant_transaction_id"] == "TX-102"
+    assert result["evidence_verdict"] == "inconsistent"
+    assert "duplicate_detected" not in result["reason_codes"]
+
+
+@pytest.mark.parametrize(
+    "complaint,reason",
+    [
+        ("My shopping refund hasn't arrived, PAY-102.", "refund_already_recorded"),
+        ("Merchant settlement delay for PAY-102.", "settlement_not_pending"),
+    ],
+)
+def test_completed_payment_adjustments_are_visible(api, complaint, reason):
+    result = imported_result(api, SAMPLE.replace("settled,pending", "settled,completed"), complaint)
+    assert reason in result["reason_codes"] and result["human_review_required"]
+
+
+def test_csv_fraud_escalation_and_verification(api):
+    result = imported_result(api, SAMPLE, "A caller asked for my PIN about PAY-101.")
+    assert "Fraud Risk" in result["recommended_next_action"]
+    assert "provider record" in result["recommended_next_action"]
+    assert "hold" not in result["customer_reply"]
+
+
+@pytest.mark.parametrize("suffix", [".part", "/2", ":extra"])
+def test_csv_reference_is_not_a_prefix_match(api, suffix):
+    result = imported_result(api, SAMPLE, "Please check PAY-101" + suffix)
+    assert result["relevant_transaction_id"] is None

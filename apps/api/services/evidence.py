@@ -140,7 +140,8 @@ def evaluate_evidence(
         # Search for exact duplication details in logs
         duplicates = []
         matched_dt = safe_parse_datetime(matched_txn.timestamp)
-        if matched_dt:
+        successful = {"success", "completed"}
+        if matched_dt and matched_txn.status.lower() in successful:
             for t in history:
                 if t.transaction_id == matched_txn.transaction_id:
                     continue
@@ -148,7 +149,11 @@ def evaluate_evidence(
                 if not t_dt:
                     continue
                 if (
-                    t.amount == matched_txn.amount
+                    t.status.lower() in successful
+                    and not (
+                        t.order_id and matched_txn.order_id and t.order_id != matched_txn.order_id
+                    )
+                    and t.amount == matched_txn.amount
                     and t.type
                     and matched_txn.type
                     and t.type.lower() == matched_txn.type.lower()
@@ -172,7 +177,11 @@ def evaluate_evidence(
     elif case_type == CaseType.REFUND_REQUEST:
         reason_codes.append("refund_request")
         txn_status = matched_txn.status.lower() if matched_txn.status else ""
-        if txn_status in ["success", "completed"]:
+        if matched_txn.refund_status in {"completed", "refunded"} or txn_status == "refunded":
+            verdict = EvidenceVerdict.INCONSISTENT
+            reason_codes.append("refund_already_recorded")
+            confidence = max(confidence - 0.30, 0.38)
+        elif txn_status in ["success", "completed"]:
             confidence = min(confidence + 0.02, 0.99)
         else:
             # Refunding a transaction that already failed is contradictory
@@ -182,7 +191,11 @@ def evaluate_evidence(
 
     elif case_type == CaseType.MERCHANT_SETTLEMENT_DELAY:
         txn_type = matched_txn.type.lower() if matched_txn.type else ""
-        if "payment" in txn_type or "merchant" in txn_type:
+        if matched_txn.settlement_status in {"settled", "not_applicable"}:
+            verdict = EvidenceVerdict.INCONSISTENT
+            reason_codes.append("settlement_not_pending")
+            confidence = max(confidence - 0.20, 0.40)
+        elif "payment" in txn_type or "merchant" in txn_type:
             reason_codes.append("merchant_match")
             confidence = min(confidence + 0.01, 0.99)
         else:

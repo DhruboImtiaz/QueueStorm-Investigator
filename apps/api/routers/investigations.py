@@ -36,16 +36,17 @@ class Result(TicketAnalyzeResponse):
 def run_investigation(
     ticket, account, execute, now, *, workspace_customer: tuple[str, str] | None = None
 ) -> Result:
-    imported = False
+    sources = set()
     if account is None and workspace_customer is not None:
         org, customer = workspace_customer
         rows = execute(
             """SELECT transaction_id, occurred_at AS timestamp, kind AS type,
-                      amount_minor, counterparty, status, gateway, payment_reference, order_id, 'simulator' AS source
+                      amount_minor, counterparty, status, gateway, payment_reference, order_id,
+                      settlement_status, refund_status, 'simulator' AS source
                FROM qs_simulated_payments WHERE org_id=:org AND customer_id=:cid
                UNION ALL
                SELECT transaction_id,occurred_at,kind,amount_minor,counterparty,status,gateway,
-                      payment_reference,order_id,'csv'
+                      payment_reference,order_id,settlement_status,refund_status,'csv'
                FROM qs_imported_payments WHERE org_id=:org AND customer_id=:cid""",
             {"org": org, "cid": customer},
         )
@@ -59,18 +60,21 @@ def run_investigation(
     history = []
     for row in rows:
         data = dict(row)
-        if data.pop("source", None) == "csv":
-            imported = True
+        sources.add(data.pop("source", "account"))
         data["amount"] = Decimal(data.pop("amount_minor")).scaleb(-2)
         history.append(Transaction(**data))
     request = TicketAnalyzeRequest(**ticket.model_dump(), transaction_history=history)
     response, ranked, points = investigate(request, now.date(), explain=True)
-    if imported:
+    if "csv" in sources:
         response.human_review_required = True
         response.reason_codes.append("unverified_csv_history")
-        response.recommended_next_action = (
-            "Verify the imported payment against the original provider record before resolving."
+        response.agent_summary = "Unverified CSV history. " + response.agent_summary
+        response.recommended_next_action += (
+            " Verify the imported payment against the original provider record before resolving."
         )
+    if "simulator" in sources:
+        response.reason_codes.append("simulated_history")
+        response.agent_summary = "Simulated payment history. " + response.agent_summary
     candidates = [
         Match(transaction_id=c.transaction.transaction_id, score=c.score, points=c.points)
         for c in ranked[:5]

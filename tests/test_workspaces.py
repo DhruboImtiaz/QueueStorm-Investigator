@@ -187,6 +187,12 @@ def test_simulated_cases_have_independent_ground_truth(api, scenario):
     result = call("alice", "POST", a + "/tickets/" + tid + "/investigate", status=201)
     assert result["relevant_transaction_id"] == target
     assert "scenario" not in result
+    assert "Simulated payment history" in result["agent_summary"]
+    assert ("duplicate_detected" in result["reason_codes"]) == (scenario == "duplicate")
+    if scenario == "suspicious_activity":
+        assert result["department"] == "fraud_risk" and "hold" not in result["customer_reply"]
+    if scenario in {"delayed_refund", "settlement_delay"}:
+        assert "pending" in result["agent_summary"]
     assert {c["transaction_id"] for c in result["candidates"]} <= {
         p["transaction_id"] for p in history
     }
