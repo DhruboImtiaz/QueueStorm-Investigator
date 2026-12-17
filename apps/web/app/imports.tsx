@@ -1,6 +1,7 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { FileUp, History } from "lucide-react";
+import { readCsvFile } from "./csv-file";
 import { api, type Customer } from "./api";
 
 type Mapping = Record<string, string>;
@@ -166,17 +167,9 @@ export default function Imports({ root, customers, busy, action, onSaved }: Prop
     setPreview(null);
     setNotice("");
     void action(async () => {
-      if (input && input.size > 1024 * 1024)
-        throw Error("Choose a CSV up to 1 MiB.");
       let content: string;
       if (input) {
-        try {
-          content = new TextDecoder("utf-8", { fatal: true }).decode(
-            await input.arrayBuffer(),
-          );
-        } catch {
-          throw Error("Save the file as UTF-8 CSV and try again.");
-        }
+        content = await readCsvFile(input);
       } else {
         const sample = await fetch("/sample-payments.csv");
         if (!sample.ok) throw Error("Could not load the sample CSV.");
