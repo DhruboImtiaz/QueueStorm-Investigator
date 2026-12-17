@@ -1,5 +1,7 @@
 """Module for keyword-based ticket classification with Bangla and Banglish support."""
 
+import re
+
 from models.response_models import CaseType
 
 
@@ -21,8 +23,6 @@ def classify_case(complaint: str) -> CaseType:
 
     # 1. Phishing or Social Engineering (Highest risk priority)
     phishing_keywords = [
-        "otp",
-        "pin",
         "password",
         "scam",
         "call pretending",
@@ -31,10 +31,7 @@ def classify_case(complaint: str) -> CaseType:
         "social engineering",
         "stolen",
         "compromised",
-        "kod",
         "code share",
-        "pin share",
-        "otp share",
         "churi",
         "protarona",
         "hack hoyeche",
@@ -42,7 +39,9 @@ def classify_case(complaint: str) -> CaseType:
         "প্রতারণা",
         "হ্যাক",
     ]
-    if any(keyword in complaint_lower for keyword in phishing_keywords):
+    if re.search(r"\b(?:pin|otp|kod)s?\b", complaint_lower) or any(
+        keyword in complaint_lower for keyword in phishing_keywords
+    ):
         return CaseType.PHISHING_OR_SOCIAL_ENGINEERING
 
     # 2. Wrong Transfer

@@ -723,3 +723,196 @@ dialog input[readonly] {
     flex-wrap: wrap;
   }
 }
+.simulator form,
+.payment-filters,
+.ledger summary,
+.ledger dl {
+  display: grid;
+  align-items: center;
+  gap: 14px;
+}
+.simulator form {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 0.8fr) auto;
+  align-items: end;
+}
+.simulator label,
+.payment-filters > *,
+.ledger summary > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.batch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 15px;
+  margin-top: 18px;
+  font-size: 14px;
+  align-items: center;
+}
+.payment-filters {
+  grid-template-columns: 1.6fr 1fr;
+  margin-bottom: 18px;
+}
+.ledger summary {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto 16px;
+  cursor: pointer;
+  padding: 16px 0;
+  list-style: none;
+  font-size: 14px;
+}
+.ledger summary::-webkit-details-marker {
+  display: none;
+}
+.ledger details[open] svg {
+  transform: rotate(180deg);
+}
+.ledger details,
+.pager {
+  border-top: 1px solid var(--edge);
+}
+.ledger dl {
+  margin: 0 0 16px;
+  padding: 16px;
+  background: var(--paper);
+  border-radius: 9px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow-wrap: anywhere;
+  align-items: start;
+}
+.ledger dt {
+  color: var(--mid);
+  font-size: 12px;
+}
+.ledger dd {
+  margin: 3px 0 0;
+  font-size: 14px;
+}
+.money {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.money small {
+  text-transform: capitalize;
+}
+.payment-failed {
+  color: #a12636;
+}
+.payment-success {
+  color: #087751;
+}
+.pager {
+  padding-top: 16px;
+}
+@media (max-width: 1050px) {
+  .simulator form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 650px) {
+  aside nav {
+    overflow-x: auto;
+  }
+  aside nav button {
+    flex: 1 0 auto;
+    font-size: 11px;
+  }
+  .simulator form,
+  .payment-filters,
+  .ledger dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ledger summary {
+    grid-template-columns: minmax(0, 1fr) auto 16px;
+    gap: 6px;
+  }
+  .ledger summary > div:nth-child(2) {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+}
+.csv {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.csv fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+.csv form,
+.csv fieldset,
+.csv fieldset > *,
+.csv label,
+.csv select,
+.csv .row > div {
+  min-width: 0;
+  max-width: 100%;
+}
+.csv-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.csv-note {
+  padding: 14px 16px;
+  color: #35486e;
+  background: #f0f4ff;
+  border-radius: 10px;
+  line-height: 1.6;
+}
+.csv-note a {
+  color: var(--blue);
+}
+.csv summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.csv-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+}
+.csv details .csv-grid {
+  margin-top: 15px;
+}
+.csv-grid label::first-letter {
+  text-transform: uppercase;
+}
+.csv-report,
+.csv-history > .row {
+  border-top: 1px solid var(--edge);
+  padding-top: 16px;
+  margin-top: 16px;
+}
+.csv-report .alert,
+.csv-report .csv-note {
+  line-height: 1.7;
+  margin-bottom: 14px;
+}
+.csv-scroll {
+  overflow-x: auto;
+}
+.csv table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  margin-top: 8px;
+}
+.csv th,
+.csv td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--edge);
+  min-width: 110px;
+}
+.csv th {
+  font-size: 12px;
+  color: var(--mid);
+}
+.csv td:last-child,
+.csv th:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

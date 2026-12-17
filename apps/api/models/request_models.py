@@ -9,6 +9,8 @@ from pydantic import BaseModel, Field
 class Transaction(BaseModel):
     """Pydantic model representing a customer's transaction details."""
 
+    settlement_status: str | None = None
+    refund_status: str | None = None
     order_id: str | None = None
     gateway: str | None = None
     payment_reference: str | None = None

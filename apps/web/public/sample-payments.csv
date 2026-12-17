@@ -1,0 +1,4 @@
+transaction_id,payment_reference,gateway,occurred_at,amount,currency,counterparty,status,order_id,kind,settlement_status,refund_status
+TX-101,PAY-101,DemoPay,2026-11-30T09:10:00+06:00,250.50,BDT,Demo Cafe,failed,ORDER-1,payment,not_applicable,none
+TX-102,PAY-102,DemoPay,2026-12-01T13:00:00+06:00,790.00,BDT,"Paper, Ink and Co",success,ORDER-2,payment,settled,pending
+TX-103,PAY-103,DemoPay,2026-12-02T10:15:00+06:00,1250.00,BDT,Demo Market,pending,ORDER-3,payment,pending,none

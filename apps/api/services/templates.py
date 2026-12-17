@@ -19,73 +19,27 @@ def generate_agent_summary(
     Returns:
         str: Agent summary text.
     """
-    case_desc = case_type.value.replace("_", " ")
+    topic = case_type.value.replace("_", " ")
+    if case_type == CaseType.PHISHING_OR_SOCIAL_ENGINEERING:
+        return "The complaint contains signs of possible fraud. Escalate for security review."
+    if not matched_txn:
+        return "The available history does not identify a single matching transaction."
 
-    if verdict == EvidenceVerdict.INSUFFICIENT_DATA:
-        return (
-            f"The customer reported a {case_desc} concern, but no matching record was found in the history. "
-            f"Limited supporting evidence is available in the transaction logs."
-        )
-
-    # Context variables
-    tx_id = matched_txn.transaction_id if matched_txn else ""
-    amount = f"{matched_txn.amount:.2f}" if matched_txn else ""
-    c_party = matched_txn.counterparty if matched_txn else ""
-
+    summary = (
+        f"Transaction {matched_txn.transaction_id} for {matched_txn.amount:.2f} "
+        f"with {matched_txn.counterparty} is listed as {matched_txn.status}."
+    )
+    if case_type == CaseType.MERCHANT_SETTLEMENT_DELAY and matched_txn.settlement_status:
+        summary += f" Settlement status is {matched_txn.settlement_status.replace('_', ' ')}."
+    if case_type == CaseType.REFUND_REQUEST and matched_txn.refund_status:
+        summary += f" Refund status is {matched_txn.refund_status}."
     if verdict == EvidenceVerdict.INCONSISTENT:
-        return (
-            f"The customer reported a {case_desc} regarding transaction {tx_id} of amount {amount}, "
-            f"but logs indicate contradictory evidence. Limited supporting evidence supports this claim."
-        )
-
-    # Consistent verdict cases
-    if case_type == CaseType.PAYMENT_FAILED:
-        return (
-            f"A failed payment of {amount} to {c_party} was successfully matched (Txn: {tx_id}). "
-            f"System logs confirm the failure status, showing strong transaction alignment."
-        )
-
-    if case_type == CaseType.WRONG_TRANSFER:
-        return (
-            f"A mistaken transfer of {amount} to recipient {c_party} was matched (Txn: {tx_id}). "
-            f"The transaction details match the customer's claims, showing strong transaction alignment."
-        )
-
+        return f"{summary} The available records do not support the reported {topic}."
     if case_type == CaseType.DUPLICATE_PAYMENT:
         return (
-            f"A duplicate charge of {amount} to {c_party} was verified (Txn: {tx_id}). "
-            f"Multiple identical charges appear within a short window, showing strong transaction alignment."
+            f"{summary} A second successful payment within 24 hours suggests a possible duplicate."
         )
-
-    if case_type == CaseType.REFUND_REQUEST:
-        return (
-            f"A refund request was submitted for a successful payment of {amount} to {c_party} (Txn: {tx_id}). "
-            f"The transaction is eligible, showing strong transaction alignment."
-        )
-
-    if case_type == CaseType.PHISHING_OR_SOCIAL_ENGINEERING:
-        tx_detail = f" associated with transaction {tx_id}" if tx_id else ""
-        return (
-            f"A potential phishing or social engineering threat was reported{tx_detail}. "
-            f"Security keywords were identified, indicating a high-risk security threat."
-        )
-
-    if case_type == CaseType.MERCHANT_SETTLEMENT_DELAY:
-        return (
-            f"A merchant settlement delay was reported for Txn {tx_id} of {amount} to {c_party}. "
-            f"The transaction is successfully captured but pending settlement, showing strong alignment."
-        )
-
-    if case_type == CaseType.AGENT_CASH_IN_ISSUE:
-        return (
-            f"An agent cash-in issue of {amount} was reported (Txn: {tx_id}). "
-            f"The deposit logs match the customer's claim details, showing strong transaction alignment."
-        )
-
-    return (
-        f"A general inquiry was resolved for transaction {tx_id} of amount {amount}. "
-        f"The transaction is consistent with support logs, showing strong transaction alignment."
-    )
+    return summary
 
 
 def generate_recommended_next_action(
@@ -107,7 +61,7 @@ def generate_recommended_next_action(
         return "Verify account profile details and request additional transaction details or receipts from the customer."
 
     if verdict == EvidenceVerdict.INCONSISTENT:
-        return "Perform a manual history review and check audit logs for account anomalies. Freeze credentials if fraud is suspected."
+        return "Review the discrepancy against the original payment and any subsequent adjustments."
 
     if case_type == CaseType.PAYMENT_FAILED:
         return "Verify payment ledger details and check payment processor logs to check auto-reversal status."
@@ -161,69 +115,10 @@ def generate_customer_reply(
     }
     open_txt = openings.get(case_type, openings[CaseType.OTHER])
 
-    # 2. Verdict Handling
-    if verdict == EvidenceVerdict.INSUFFICIENT_DATA:
-        return (
-            f"{open_txt} We checked your recent history but could not locate a matching transaction. "
-            f"An official support representative will contact you through our secure inbox to collect a receipt or reference details."
-        )
-
-    # Context values
-    tx_id = matched_txn.transaction_id if matched_txn else ""
-    amount = f"{matched_txn.amount:.2f}" if matched_txn else ""
-    c_party = matched_txn.counterparty if matched_txn else ""
-
-    if verdict == EvidenceVerdict.INCONSISTENT:
-        return (
-            f"{open_txt} We reviewed transaction {tx_id} of amount {amount}, but found a discrepancy "
-            f"compared to your report. An official support specialist will review your case and contact you shortly."
-        )
-
-    # Consistent verdict cases
-    if case_type == CaseType.PAYMENT_FAILED:
-        return (
-            f"{open_txt} We confirmed that your payment of {amount} to {c_party} (Txn: {tx_id}) failed. "
-            f"Our team is checking the settlement status, and we will update you via secure in-app message on pending credits."
-        )
-
-    if case_type == CaseType.WRONG_TRANSFER:
-        return (
-            f"{open_txt} We have logged your request regarding the transfer of {amount} to {c_party} (Txn: {tx_id}). "
-            f"We are initiating the recovery verification process and will contact you via official support channels with updates."
-        )
-
-    if case_type == CaseType.DUPLICATE_PAYMENT:
-        return (
-            f"{open_txt} We detected a potential duplicate charge of {amount} to {c_party} (Txn: {tx_id}). "
-            f"Our payments team is verifying the ledger, and we will message you through our authorized channels once confirmed."
-        )
-
-    if case_type == CaseType.REFUND_REQUEST:
-        return (
-            f"{open_txt} We received your refund request for your payment of {amount} to {c_party} (Txn: {tx_id}). "
-            f"We are coordinating the details with the merchant team, and we will update you on the progress via our secure inbox."
-        )
-
     if case_type == CaseType.PHISHING_OR_SOCIAL_ENGINEERING:
-        tx_ref = f" regarding transaction {tx_id}" if tx_id else ""
-        return (
-            f"{open_txt} We have placed a temporary protective hold on your account{tx_ref}. "
-            f"An official security representative will reach out through our secure channel to guide you through updating credentials."
-        )
-
-    if case_type == CaseType.MERCHANT_SETTLEMENT_DELAY:
-        return (
-            f"{open_txt} We are checking the settlement delay for transaction {tx_id} of amount {amount}. "
-            f"Our merchant operations team is working to clear this batch, and we will keep you updated through our app inbox."
-        )
-
-    if case_type == CaseType.AGENT_CASH_IN_ISSUE:
-        return (
-            f"{open_txt} We are verifying your cash-in transaction of {amount} at the agent counter (Txn: {tx_id}). "
-            f"We will coordinate with the agent network and reach out via our authorized support chat with details."
-        )
-
-    return (
-        f"{open_txt} We matched your report to transaction {tx_id} of amount {amount}. "
-        f"A customer service specialist is reviewing the case details and will contact you soon."
-    )
+        return f"{open_txt} Please contact the security team through official support channels immediately."
+    if verdict == EvidenceVerdict.INSUFFICIENT_DATA:
+        return f"{open_txt} To help us review this, please provide the payment reference and date through official support channels."
+    if verdict == EvidenceVerdict.INCONSISTENT:
+        return f"{open_txt} Your report needs further review because the available details differ."
+    return f"{open_txt} We need to review the payment records before we can confirm the outcome."

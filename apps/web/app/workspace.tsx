@@ -12,6 +12,7 @@ import {
   Check,
   ChevronRight,
   ClipboardCopy,
+  CreditCard,
   Inbox,
   LayoutDashboard,
   LogOut,
@@ -36,6 +37,7 @@ import {
   type Ticket,
 } from "./api";
 import Brand from "./brand";
+import Payments from "./payments";
 
 type Props = {
   profile: Profile;
@@ -48,6 +50,7 @@ type Props = {
 const nav = [
   ["Overview", LayoutDashboard],
   ["Tickets", Inbox],
+  ["Payments", CreditCard],
   ["Team", Users],
   ["Settings", Settings2],
 ] as const;
@@ -101,6 +104,7 @@ export default function Workspace({
   reload,
   logout,
 }: Props) {
+  const [paymentRefresh, setPaymentRefresh] = useState(0);
   const [tab, setTab] = useState("Overview"),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -145,6 +149,7 @@ export default function Workspace({
     if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
       // A removed member or reassigned agent may still have a ticket open.
       setDetail(null);
+      setTab("Overview");
       setModal("");
       setShare("");
       setCustomer("");
@@ -238,16 +243,18 @@ export default function Workspace({
           <option value="new">+ New workspace</option>
         </select>
         <nav>
-          {nav.map(([name, Icon]) => (
-            <button
-              key={name}
-              className={tab === name ? "selected" : ""}
-              onClick={() => go(name)}
-            >
-              <Icon size={18} />
-              {name}
-            </button>
-          ))}
+          {nav
+            .filter(([name]) => name !== "Payments" || manage)
+            .map(([name, Icon]) => (
+              <button
+                key={name}
+                className={tab === name ? "selected" : ""}
+                onClick={() => go(name)}
+              >
+                <Icon size={18} />
+                {name}
+              </button>
+            ))}
         </nav>
         <div className="identity">
           <span className="avatar">{profile.name[0]?.toUpperCase()}</span>
@@ -272,6 +279,7 @@ export default function Workspace({
               action(async () => {
                 reload();
                 await load();
+                setPaymentRefresh((n) => n + 1);
               })
             }
           >
@@ -287,9 +295,11 @@ export default function Workspace({
                   ? manage
                     ? "Review payment complaints across your team."
                     : "Review tickets assigned to you."
-                  : tab === "Team"
-                    ? "Workspace members and access levels."
-                    : "Your profile and workspace preferences."}
+                  : tab === "Payments"
+                    ? "Search transactions and inspect payment details."
+                    : tab === "Team"
+                      ? "Workspace members and access levels."
+                      : "Your profile and workspace preferences."}
               </p>
             </div>
             {manage && isQueue ? (
@@ -313,6 +323,22 @@ export default function Workspace({
           {!modal && feedback}
           {loading ? (
             <p>Loading workspace…</p>
+          ) : tab === "Payments" && manage ? (
+            <Payments
+              root={root}
+              customers={customers}
+              refresh={paymentRefresh}
+              busy={busy}
+              action={action}
+              reloadQueue={load}
+              onError={handleFailure}
+              openTicket={(id) =>
+                void action(async () => {
+                  setDetail(await api<Detail>(root + "/tickets/" + id));
+                  setModal("view");
+                })
+              }
+            />
           ) : isQueue ? (
             <>
               {isOverview && (
@@ -707,6 +733,11 @@ export default function Workspace({
                       {detail.latest.human_review_required &&
                         " · Human review required"}
                     </p>
+                    {detail.latest.reason_codes.includes("unverified_csv_history") && (
+                      <div className="alert">
+                        Unverified CSV evidence. Confirm the payment with the provider before resolving.
+                      </div>
+                    )}
                     <p>{detail.latest.agent_summary}</p>
                     <p>{detail.latest.recommended_next_action}</p>
                     <small>
