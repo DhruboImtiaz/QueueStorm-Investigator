@@ -179,3 +179,18 @@ def test_notes_remain_after_member_removal(api):
     call("agent", "GET", path, status=404)
     note = call("alice", "GET", path)["comments"][0]
     assert note["display_name"] == "Former member" and note["body"] == "Needs review"
+
+
+def test_used_invite_cannot_restore_removed_access(api):
+    call, _ = api
+    red, blue = org(call, "alice"), org(call, "bob")
+    claim = {"token": invite(call, red, "bob")["token"]}
+    call("bob", "POST", "/invitations/accept", claim)
+    call("alice", "PATCH", red + "/members/bob", {"role": "manager"})
+    call("alice", "DELETE", red + "/members/bob")
+    call("bob", "POST", "/invitations/accept", claim, 404)
+    call("bob", "GET", red + "/tickets", status=404)
+    assert call("bob", "GET", "/me")["organizations"] == [
+        {"org_id": blue.split("/")[-1], "role": "owner", "name": "bob shop"}
+    ]
+    assert join(call, red, "bob", "agent")["role"] == "agent"

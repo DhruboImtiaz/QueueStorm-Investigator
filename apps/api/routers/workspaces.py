@@ -274,20 +274,24 @@ def accept(body: Claim, user: User):
     digest = sha256(body.token.encode()).hexdigest()
     user.bind("qs.invite", digest)
     ensure_profile(user)
+    # Membership and consumption commit together. A previously claimed invitation
+    # must never authorize another membership, even after the first is removed.
+    params = {"uid": user.uid, "digest": digest, "email": user.email, "now": int(time.time())}
+    pending = """token_hash=:digest AND email=:email AND accepted_by IS NULL AND expires_at>:now"""
+    inserted = user.sql(
+        f"""INSERT INTO qs_memberships (org_id,user_id,role)
+            SELECT org_id,:uid,role FROM qs_invitations WHERE {pending}""",
+        params,
+    )
+    invalid = "Invitation expired, already used, or for another email"
+    if inserted.rowcount != 1:
+        raise HTTPException(404, invalid)
     row = user.one(
-        """UPDATE qs_invitations SET accepted_by=:uid WHERE token_hash=:digest
-        AND email=:email AND accepted_by IS NULL AND expires_at>:now RETURNING org_id,role""",
-        uid=user.uid,
-        digest=digest,
-        email=user.email,
-        now=int(time.time()),
+        f"UPDATE qs_invitations SET accepted_by=:uid WHERE {pending} RETURNING org_id,role",
+        **params,
     )
     if not row:
-        raise HTTPException(404, "Invitation expired, already used, or for another email")
-    user.sql(
-        "INSERT INTO qs_memberships (org_id,user_id,role) VALUES (:org_id,:uid,:role)",
-        {**row, "uid": user.uid},
-    )
+        raise HTTPException(404, invalid)
     return row
 
 

@@ -64,7 +64,8 @@ CREATE POLICY members_join ON qs_memberships FOR INSERT TO qs_runtime WITH CHECK
     user_id=qs_private.uid() AND (
         (role='owner' AND org_id IN (SELECT org_id FROM qs_organizations WHERE owner_id=qs_private.uid()))
         OR EXISTS (SELECT FROM qs_invitations i WHERE i.org_id=qs_memberships.org_id
-            AND i.role=qs_memberships.role AND i.accepted_by=qs_private.uid()
+            AND i.role=qs_memberships.role AND i.accepted_by IS NULL
+            AND i.email=current_setting('qs.email',true)
             AND i.token_hash=current_setting('qs.invite',true) AND i.expires_at>extract(epoch from now()))
     )
 );
