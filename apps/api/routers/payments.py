@@ -98,6 +98,13 @@ def transactions(
             ON c.org_id=p.org_id AND c.customer_id=p.customer_id
             WHERE c.org_id=:org AND c.account_id IS NULL
             UNION ALL
+            SELECT c.customer_id,c.name,i.transaction_id,i.order_id,i.gateway,
+            i.payment_reference,i.occurred_at,i.kind,i.amount_minor,i.counterparty,i.status,
+            i.currency,i.settlement_status,i.refund_status,'csv'
+            FROM qs_imported_payments i JOIN qs_customers c
+            ON c.org_id=i.org_id AND c.customer_id=i.customer_id
+            WHERE c.org_id=:org AND c.account_id IS NULL
+            UNION ALL
             SELECT c.customer_id,c.name,t.transaction_id,t.order_id,t.gateway,t.payment_reference,
             t.occurred_at,t.kind,t.amount_minor,t.counterparty,t.status,NULL,NULL,NULL,'account'
             FROM qs_transactions t JOIN qs_customers c ON t.account_id=c.account_id
