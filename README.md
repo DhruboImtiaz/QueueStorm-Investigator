@@ -65,3 +65,7 @@ For a local preview, install the Python development dependencies above and run `
 Open [QueueStorm](http://127.0.0.1:3011). The launcher uses real Supabase sign-in, local FastAPI on port 8011 and a dedicated SQLite file named `workspace.sqlite3`. Account creation and email confirmation use the configured Supabase Auth project. Workspace records stay on your computer. Stop both servers with Ctrl+C.
 
 See the [workspace guide](docs/workspaces.md) for permissions, invitations, production migration notes and verification.
+
+### Hosting
+
+See [Netlify and Render deployment](docs/hosting.md) for the frontend build, API settings, access checks and rollback. The local development launcher is separate from the hosted setup.

@@ -78,6 +78,14 @@ export async function api<T>(
     body: body ? JSON.stringify(body) : undefined,
   });
   const result = await response.json().catch(() => null);
+  // A waking host or a proxy timeout can return HTML, even with a 200 status.
+  if (result === null)
+    throw new ApiError(
+      response.ok ? 502 : response.status,
+      method === "GET"
+        ? "The API may still be starting. Wait a minute and try again."
+        : "The API did not confirm this change. Refresh and check before retrying.",
+    );
   if (!response.ok)
     throw new ApiError(
       response.status,
