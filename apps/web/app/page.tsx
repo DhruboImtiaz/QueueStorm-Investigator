@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, CheckCircle2, LogOut, ShieldCheck } from "lucide-react";
-import { api, supabase, type Profile, type Org } from "./api";
+import { api, ApiError, supabase, type Profile, type Org } from "./api";
 import Workspace from "./workspace";
 
 import Brand from "./brand";
@@ -86,15 +86,42 @@ export default function Home() {
     let valid = true;
     api<Profile>("/me")
       .then((p) => {
-        if (valid && p.user_id === userId) setProfile(p);
+        if (valid && p.user_id === userId) {
+          setProfile(p);
+          setError("");
+          setActive((previous) =>
+            p.organizations.some((o) => o.org_id === previous)
+              ? previous
+              : p.organizations[0]?.org_id || "",
+          );
+        }
       })
       .catch((e) => {
-        if (valid) setError(e.message);
+        if (valid) {
+          if (e instanceof ApiError && [401, 403].includes(e.status))
+            setProfile(null);
+          setError(e.message);
+        }
       });
     return () => {
       valid = false;
     };
   }, [userId, refresh]);
+  // Membership can change while this browser is open in another workspace.
+  useEffect(() => {
+    if (!userId || !profile?.organizations.length || pending || creating)
+      return;
+    function recheck() {
+      if (document.visibilityState === "visible")
+        setRefresh((value) => value + 1);
+    }
+    const timer = window.setInterval(recheck, 30_000);
+    window.addEventListener("focus", recheck);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", recheck);
+    };
+  }, [userId, profile?.organizations.length, pending, creating]);
   const current =
     profile?.user_id === userId
       ? profile?.organizations.find((o) => o.org_id === active) ||

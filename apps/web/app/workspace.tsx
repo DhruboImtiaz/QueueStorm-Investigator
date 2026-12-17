@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import {
   api,
+  ApiError,
   roles,
   states,
   type Customer,
@@ -140,9 +141,27 @@ export default function Workspace({
     setTeam(people);
     setCustomers(clients);
   }
+  function handleFailure(e: unknown) {
+    if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
+      // A removed member or reassigned agent may still have a ticket open.
+      setDetail(null);
+      setModal("");
+      setShare("");
+      setCustomer("");
+      setTickets([]);
+      setTeam({ members: [], invitations: [] });
+      setCustomers([]);
+      reload();
+      setError(
+        "Access may have changed. Refresh to reload the available records.",
+      );
+      return;
+    }
+    setError(e instanceof Error ? e.message : "Request failed");
+  }
   useEffect(() => {
     load()
-      .catch((e) => setError(e.message))
+      .catch(handleFailure)
       .finally(() => setLoading(false));
   }, [root]);
   async function action(fn: () => Promise<void>) {
@@ -152,7 +171,7 @@ export default function Workspace({
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Request failed");
+      handleFailure(e);
     } finally {
       setBusy(false);
     }

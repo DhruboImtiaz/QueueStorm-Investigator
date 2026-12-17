@@ -52,13 +52,22 @@ export const states = {
   review: "In review",
   resolved: "Resolved",
 };
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 export async function api<T>(
   path: string,
   method = "GET",
   body?: unknown,
 ): Promise<T> {
   const session = (await supabase?.auth.getSession())?.data.session;
-  if (!session) throw Error("Sign in to continue.");
+  if (!session) throw new ApiError(401, "Sign in to continue.");
   const response = await fetch("/api/v1" + path, {
     method,
     cache: "no-store",
@@ -70,7 +79,8 @@ export async function api<T>(
   });
   const result = await response.json().catch(() => null);
   if (!response.ok)
-    throw Error(
+    throw new ApiError(
+      response.status,
       result?.detail ||
         result?.details?.[0]?.message ||
         "Could not reach the QueueStorm API. Try again.",
