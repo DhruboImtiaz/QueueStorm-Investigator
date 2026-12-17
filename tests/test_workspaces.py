@@ -194,3 +194,116 @@ def test_used_invite_cannot_restore_removed_access(api):
         {"org_id": blue.split("/")[-1], "role": "owner", "name": "bob shop"}
     ]
     assert join(call, red, "bob", "agent")["role"] == "agent"
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "normal",
+        "failed",
+        "duplicate",
+        "outage",
+        "delayed_refund",
+        "missing_confirmation",
+        "settlement_delay",
+        "suspicious_activity",
+    ],
+)
+def test_simulated_cases_have_independent_ground_truth(api, scenario):
+    call, path = api
+    a = org(call, "alice")
+    join(call, a, "manager", "manager")
+    body = {"scenario": scenario, "amount": "235.40", "count": 2}
+    cases = call("manager", "POST", a + "/simulations", body, 201)["cases"]
+    assert len(cases) == 2
+    case = cases[0]
+    tid = case["ticket_id"]
+    history = call("alice", "GET", a + "/transactions?customer_id=" + case["customer_id"])["items"]
+    assert len(history) == {"duplicate": 2, "outage": 3}.get(scenario, 1)
+    assert all(p["amount"] == "235.40" and p["source"] == "simulator" for p in history)
+    assert all("scenario" not in p and "expected_transaction_id" not in p for p in history)
+    if scenario == "duplicate":
+        assert len({p["payment_reference"] for p in history}) == 2
+        assert len({p["order_id"] for p in history}) == 1
+    if scenario == "delayed_refund":
+        assert history[0]["refund_status"] == "pending"
+    with sqlite3.connect(path) as db:
+        target, label = db.execute(
+            "SELECT expected_transaction_id,scenario FROM qs_simulation_labels WHERE ticket_id=?",
+            (tid,),
+        ).fetchone()
+        assert label == scenario and target == history[0]["transaction_id"]
+        assert db.execute("SELECT count(*) FROM qs_transactions").fetchone() == (0,)
+        db.execute("DELETE FROM qs_simulation_labels WHERE ticket_id=?", (tid,))
+    result = call("alice", "POST", a + "/tickets/" + tid + "/investigate", status=201)
+    assert result["relevant_transaction_id"] == target
+    assert "scenario" not in result
+    assert {c["transaction_id"] for c in result["candidates"]} <= {
+        p["transaction_id"] for p in history
+    }
+
+
+def test_payment_access_and_assignment(api):
+    call, _ = api
+    a, b = org(call, "alice"), org(call, "bob")
+    join(call, a, "agent", "agent")
+    body = {"scenario": "failed", "amount": "0.01"}
+    for who, code in [(None, 401), ("bob", 404), ("agent", 403)]:
+        call(who, "POST", a + "/simulations", body, code)
+        call(who, "GET", a + "/transactions", status=code)
+    case = call("alice", "POST", a + "/simulations", body, 201)["cases"][0]
+    assert not call("bob", "GET", b + "/transactions")["items"]
+    ticket_path = a + "/tickets/" + case["ticket_id"]
+    call("agent", "POST", ticket_path + "/investigate", status=404)
+    call("alice", "POST", ticket_path + "/assign", {"user_id": "agent"})
+    result = call("agent", "POST", ticket_path + "/investigate", status=201)
+    assert result["relevant_transaction_id"]
+    call("agent", "GET", a + "/transactions", status=403)
+    call("alice", "DELETE", a + "/members/agent")
+    call("agent", "POST", ticket_path + "/investigate", status=404)
+
+
+def test_transaction_validation_and_pagination(api):
+    call, _ = api
+    a = org(call, "alice")
+    body = {"scenario": "duplicate", "amount": "199.99", "count": 13}
+    for bad in [
+        {"scenario": "unknown"},
+        {"amount": 0},
+        {"amount": "0.001"},
+        {"count": 21},
+        {"customer_id": "external"},
+        {"account_id": "external"},
+        {"count": True},
+    ]:
+        call("alice", "POST", a + "/simulations", {**body, **bad}, 422)
+    assert not call("alice", "GET", a + "/transactions")["items"]
+    call("alice", "POST", a + "/simulations", body, 201)
+    first = call("alice", "GET", a + "/transactions?q=demopay")
+    last = call("alice", "GET", a + "/transactions?offset=25")
+    assert first["has_more"] and len(first["items"]) == 25
+    assert not last["has_more"] and len(last["items"]) == 1
+    assert len({p["transaction_id"] for p in first["items"] + last["items"]}) == 26
+    ref = last["items"][0]["payment_reference"]
+    assert call("alice", "GET", a + "/transactions?q=" + ref) == last
+    assert not call("alice", "GET", a + "/transactions?q=%25")["items"]
+
+
+def test_verified_accounts_take_precedence(api):
+    call, path = api
+    a = org(call, "alice")
+    case = call(
+        "alice", "POST", a + "/simulations", {"scenario": "failed", "amount": "99.99"}, 201
+    )["cases"][0]
+    with sqlite3.connect(path) as db:
+        db.execute("INSERT INTO qs_accounts VALUES ('verified','fake')")
+        db.execute("""INSERT INTO qs_transactions VALUES
+            ('verified','real-tx',NULL,'test','REF','2026-06-01','payment',9999,'QA','failed')""")
+        db.execute(
+            "UPDATE qs_customers SET account_id='verified' WHERE customer_id=?",
+            (case["customer_id"],),
+        )
+    items = call("alice", "GET", a + "/transactions")["items"]
+    assert len(items) == 1 and items[0]["source"] == "account" and items[0]["currency"] is None
+    result = call("alice", "POST", a + "/tickets/" + case["ticket_id"] + "/investigate", status=201)
+    assert result["relevant_transaction_id"] == "real-tx"

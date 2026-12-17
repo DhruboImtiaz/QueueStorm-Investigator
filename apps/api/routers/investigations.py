@@ -33,13 +33,24 @@ class Result(TicketAnalyzeResponse):
     confidence_points: dict[str, int]
 
 
-def run_investigation(ticket, account, execute, now) -> Result:
-    rows = execute(
-        """SELECT transaction_id, occurred_at AS timestamp, kind AS type,
+def run_investigation(
+    ticket, account, execute, now, *, workspace_customer: tuple[str, str] | None = None
+) -> Result:
+    if account is None and workspace_customer is not None:
+        org, customer = workspace_customer
+        rows = execute(
+            """SELECT transaction_id, occurred_at AS timestamp, kind AS type,
+                      amount_minor, counterparty, status, gateway, payment_reference, order_id
+               FROM qs_simulated_payments WHERE org_id=:org AND customer_id=:cid""",
+            {"org": org, "cid": customer},
+        )
+    else:
+        rows = execute(
+            """SELECT transaction_id, occurred_at AS timestamp, kind AS type,
                   amount_minor, counterparty, status, gateway, payment_reference, order_id
            FROM qs_transactions WHERE account_id = :account""",
-        {"account": account},
-    )
+            {"account": account},
+        )
     history = []
     for row in rows:
         data = dict(row)

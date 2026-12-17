@@ -307,7 +307,7 @@ def visible(user, org, tid=None):
         args["ticket"] = tid
     return user.all(
         f"""SELECT t.ticket_id,t.status,t.complaint,t.assignee,t.resolution,t.created_at,
-        c.name AS customer,c.account_id FROM qs_tickets t JOIN qs_customers c
+        c.name AS customer,c.account_id,t.customer_id FROM qs_tickets t JOIN qs_customers c
         ON t.org_id=c.org_id AND t.customer_id=c.customer_id WHERE {condition}
         ORDER BY t.created_at DESC,t.ticket_id DESC LIMIT 100""",
         **args,
@@ -434,6 +434,7 @@ def investigate(org: str, tid: str, user: User):
         t["account_id"],
         user.sql,
         datetime.now(UTC),
+        workspace_customer=(org, t["customer_id"]),
     )
     args = {"org": org, "tid": tid, "id": result.investigation_id}
     user.sql(
