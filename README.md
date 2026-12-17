@@ -35,6 +35,10 @@ flowchart TD
 
 The hosted database uses Alembic revision `003`. See [how matching works](docs/architecture.md), [Supabase setup](docs/architecture.md#supabase-setup) and [workspace permissions and limits](docs/workspaces.md).
 
+## Phase 2 in progress
+
+The `phase-2` branch adds a [payment explorer and simulator](docs/payments.md) for owners and managers. Its local schema is revision `004`. The simulator creates demo customers and tickets with separate payment records and evaluation labels. CSV imports remain planned. These changes are separate from the live Phase 1 deployment.
+
 ## Run locally
 
 ### Workspace dashboard
