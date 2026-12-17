@@ -2,46 +2,56 @@
 
 QueueStorm helps support teams investigate payment complaints in English, Bangla and Banglish. Agents can check a complaint against stored transactions, record evidence and submit a resolution for review.
 
-[Open the live demo](https://queuestorm.netlify.app/) · [Workspace guide](docs/workspaces.md) · [Deployment guide](docs/hosting.md)
+[Open the live demo](https://queuestorm.netlify.app/) · [Workspace guide](docs/workspaces.md) · [Payment guide](docs/payments.md) · [Deployment guide](docs/hosting.md)
 
-Use synthetic data in the demo. A new customer has no linked payment history. An investigation can report insufficient evidence until an administrator verifies and links the customer's account.
+Use synthetic data in the demo. To try an investigation, create a workspace, open **Payments → Simulate payments** and choose **Duplicate charge**. Open the generated ticket and run the investigation. The complaint references the second of two successful payments for one order.
 
 ## Current architecture
 
-**Phase 1 is live. Phase 2 is on the `phase-2` branch for testing.** Each organization has its own team, customers and ticket queue. A user can belong to several organizations and hold a different role in each.
+Phase 2 adds a payment explorer, CSV imports and eight simulation scenarios to the shared ticket queue. Each organization has its own customers, tickets and payment history. A team member can have different roles across organizations.
 
 ```mermaid
 flowchart TD
-    Browser["Support team · Browser"]
-    Web["Netlify · Next.js dashboard"]
-    API["Render · FastAPI"]
-    Auth["Supabase Auth"]
-    DB[("Supabase PostgreSQL")]
-    Browser -->|Sign in| Auth
-    Browser -->|Dashboard and /api/v1 requests| Web
-    Web -->|Forward to /v1 with access token| API
-    API -->|Verify identity| Auth
-    API -->|SQLAlchemy as qs_runtime over TLS| DB
-    Preview["Local dashboard · Phase 2"] -->|Preview or confirm CSV| TestAPI["Local FastAPI"]
-    Preview -->|Simulate or investigate| TestAPI
-    TestAPI -->|Verify identity| Auth
-    TestAPI -->|SQLAlchemy| Test[("Local SQLite · revision 005")]
+    Browser["Support team"] -->|Sign in| Auth["Supabase Auth"]
+    Browser -->|Dashboard and /api/v1| Web["Netlify · Next.js"]
+    Web -->|Access token and /v1| API["Render · FastAPI"]
+    API -->|Verify user| Auth
+    API -->|Check workspace and role| Payments["Explorer, CSV imports and simulator"]
+    API -->|Check ticket access| Engine["Investigation and review"]
+    subgraph Storage["Supabase PostgreSQL · revision 005 · row-level security"]
+        Tickets[("Customers, tickets and evidence")]
+        Verified[("Linked account transactions")]
+        Imported[("CSV payments and import history")]
+        Demo[("Simulated payments")]
+        Labels[("Evaluation labels")]
+    end
+    Payments -->|Create demo tickets| Tickets
+    Payments -->|Read| Verified
+    Payments -->|Preview then commit| Imported
+    Payments -->|Generate| Demo
+    Payments -->|Record expected matches| Labels
+    Engine -->|Read ticket and save results| Tickets
+    Engine -->|Linked account| Verified
+    Engine -->|Unlinked customer| Imported
+    Engine -->|Unlinked customer| Demo
 ```
 
-- **Access.** FastAPI verifies the access token and checks organization membership, role and assignment. PostgreSQL applies row-level policies using the identity the API sets for each transaction. Only the backend needs database credentials.
-- **Investigation.** The API ranks transactions from the customer's linked account against the complaint. It saves the result and evidence reasons with the ticket. Tickets use stored records. On Phase 2, customers without linked accounts can use imported or simulated payments. CSV evidence always requires human review.
-- **Review.** Owners and managers assign tickets. Support agents see only their assigned tickets. The assignee proposes a resolution, then an owner or manager approves it or returns it for changes. Approval updates the ticket without moving money.
+- **Access.** FastAPI verifies the Supabase token and checks membership, role and ticket assignment. SQLAlchemy connects over TLS as `qs_runtime`. PostgreSQL applies row-level policies using the identity and workspace set for the current transaction.
+- **Payments.** Owners and managers search stored payments, preview one customer's BDT export or generate demo cases. Confirmation revalidates a CSV and saves the batch and new payments together. The API discards the raw file. Simulations store expected matches separately from the evidence used for investigation.
+- **Investigation.** A linked account takes precedence. Otherwise the matcher uses that customer's imported or simulated records in the workspace. It ranks candidates and saves a result snapshot and reason codes. CSV evidence always requires human review. The standalone API uses only linked account transactions.
+- **Review.** Agents can investigate and comment on assigned tickets. The assignee proposes a resolution. An owner or manager approves it or returns it for changes. Approval changes ticket status without moving money.
 
 | Completed phase | What shipped |
 | --- | --- |
-| 0 · Investigation API | Account-linked transaction matching, stored results and investigation history |
-| 1 · Workspaces | Supabase sign-in, invitations, role-based access, organization isolation, ticket dashboard, internal notes and review |
+| 0 · Investigation API | Account-linked matching, stored results and investigation history |
+| 1 · Workspaces | Sign-in, invitations, organization isolation, assignments, notes and review |
+| 2 · Payments | Transaction search, CSV mapping and validation, duplicate checks, import history, payment simulation and evidence source labels |
 
-The hosted database uses Alembic revision `003`. See [how matching works](docs/architecture.md), [Supabase setup](docs/architecture.md#supabase-setup) and [workspace permissions and limits](docs/workspaces.md).
+**Deployment.** The hosted dashboard and API track `main`. Phase 2 requires Alembic revision `005` before the new API starts. The local launcher uses a separate SQLite database at the same revision. A local run or a merge alone does not verify a live release. See the [deployment checks](docs/hosting.md#4-test-before-sharing), [matching rules](docs/architecture.md), [Supabase setup](docs/architecture.md#supabase-setup) and [workspace permissions](docs/workspaces.md).
 
-## Phase 2 testing
+## Try a CSV investigation
 
-The `phase-2` branch adds a [payment explorer, CSV imports and simulator](docs/payments.md) for owners and managers. The local launcher upgrades SQLite to revision `005`. Use **Payments → Import CSV → Use sample CSV** to preview three transactions. The simulator also creates demo tickets and separate evaluation labels. The branch has not been merged or deployed.
+Open **Payments → Import CSV → Use sample CSV**. Preview the three payments, confirm the import and create a ticket for the same customer with “Payment failed for BDT 250.50, reference PAY-101.” Expect `TX-101` and a reminder to check the provider record. See the [payment guide](docs/payments.md) for the file format and replay rules.
 
 ## Run locally
 
@@ -99,10 +109,10 @@ Run `docker compose up --build` with Docker Compose. In another terminal run `do
 python -m pytest -q
 ruff check .
 ruff format --check .
-(cd apps/web && npm run typecheck && npm run build)
+(cd apps/web && npm test && npm run typecheck && npm run build)
 ```
 
-Python tests use isolated SQLite databases. GitHub Actions checks migrations, role policies and persistence on disposable PostgreSQL. A separate job type-checks and builds the Next.js app.
+Local Python tests use isolated SQLite databases. GitHub Actions also exercises the workspace API as `qs_runtime` on disposable PostgreSQL and checks migrations, row policies and Docker persistence. The web job tests file handling, checks types and builds Next.js.
 
 ### Container persistence check
 

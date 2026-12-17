@@ -9,6 +9,7 @@ An organization is a business workspace. A verified Supabase user can belong to 
 | Change organization name, invite or remove teammates, change roles | Yes | No | No |
 | View members | Yes | Yes | Yes |
 | Create or assign tickets, see the full queue, approve resolutions | Yes | Yes | No |
+| Browse payments, import CSVs, view import history or run simulations | Yes | Yes | No |
 | Investigate or comment on tickets | All | All | Assigned only |
 | Submit a resolution | As assignee | As assignee | As assignee |
 
@@ -25,17 +26,17 @@ An accepted invitation cannot be used to rejoin after removal. The API creates t
 
 Create a ticket for a new or existing customer. Assign it, run an investigation and add internal notes. The assignee submits a resolution. An owner or manager reviews it and can approve it or send it back for changes. Returning a ticket clears the proposed resolution. Approving a ticket records a status change only. It never triggers a payment or a refund.
 
-Manual customer creation does not attach a financial account. An administrator must verify the customer's identity and link an account in the database to make payment records available. The investigation endpoint uses stored records only. A customer without a linked account can have [CSV or simulated payments](payments.md) on Phase 2. Owners and managers can import payments for one customer at a time, view history and simulate tickets. Agents can investigate assigned tickets. Original account tables remain separate. Existing Phase 0 accounts do not automatically become members of a workspace.
+Manual customer creation does not attach a financial account. An administrator must verify the customer's identity and link an account in the database to make verified account transactions available. The investigation endpoint uses stored records only. A customer without a linked account can have [CSV or simulated payments](payments.md). Owners and managers can import payments for one customer at a time, view history and simulate tickets. Agents can investigate assigned tickets. Original account tables remain separate. Existing Phase 0 accounts do not automatically become members of a workspace.
 
 ## Isolation and deployment
 
 The API checks the verified identity, organization membership and action-specific role on each request. The browser rechecks membership when the window regains focus and every 30 seconds while visible. Previously displayed data can remain on screen until the next check. An access denial clears the local workspace view and triggers another membership check.
 
-Workspace endpoints use the `/v1` prefix. Next.js forwards `/api/v1` to FastAPI. Set `QUEUE_API_URL` to the private API origin before building for a hosted environment. Use a Supabase project with the corresponding confirmation redirect URLs configured.
+Workspace endpoints use the `/v1` prefix. Next.js forwards `/api/v1` to FastAPI. Set `QUEUE_API_URL` to the public HTTPS API origin before building for a hosted environment. Use a Supabase project with the corresponding confirmation redirect URLs configured.
 
-For PostgreSQL, a migration administrator applies revision 003 for Phase 1 or 005 for a Phase 2 test environment. Use the restricted `qs_runtime` connection and `ENV=production` to run the API. The migration creates workspace tables and a private schema for membership checks. It adds a policy to read verified customer transactions in the current organization. It leaves existing account history intact. Take a backup before rollout. Downgrade refuses to discard populated user profiles.
+For PostgreSQL, a migration administrator applies migrations through revision `005`. Use the restricted `qs_runtime` connection and `ENV=production` to run the API. The migration creates workspace tables and a private schema for membership checks. It adds a policy to read verified customer transactions in the current organization. It leaves existing account history intact. Take a backup before rollout. Downgrade refuses to discard populated user profiles.
 
-Run `python -m pytest -q` for API checks with isolated identities, then `python tests/docker_check.py` for disposable PostgreSQL policy tests and the persistence check. Run `npm run typecheck` and `npm run build` from `apps/web`. SQLite exercises application permissions only. PostgreSQL also enforces row policies.
+Run `python -m pytest -q` for API checks with isolated identities, then `python tests/docker_check.py` for disposable PostgreSQL policy tests and the persistence check. Run `npm test`, `npm run typecheck` and `npm run build` from `apps/web`. SQLite exercises application permissions only. PostgreSQL also enforces row policies.
 
 ## Two-user preview check
 
@@ -50,4 +51,4 @@ Use synthetic data and two confirmed test users in separate browser profiles on 
 
 ## Current limits
 
-The overview counts the 100 most recent accessible tickets. The incident tables reserve the data model for a later workflow. There is no incident UI, automated invitation delivery or payment import yet. The starter layout uses CSS and Lucide icons. No live Supabase schema changes are made by the local launcher.
+The overview counts the 100 most recent accessible tickets. The incident tables reserve the data model for a later workflow. Incident management and automated invitation delivery remain future work. The starter layout uses CSS and Lucide icons. No live Supabase schema changes are made by the local launcher.

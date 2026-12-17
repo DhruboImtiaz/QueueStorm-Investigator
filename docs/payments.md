@@ -1,6 +1,6 @@
-# Phase 2 payment preview
+# Payment explorer, imports and simulations
 
-Use a local or disposable test workspace. This branch requires Alembic revision `005`. The [local launcher](../README.md#workspace-dashboard) applies it to SQLite. Keep the live Phase 1 installation on revision `003` until rollout.
+Use synthetic data in a test workspace. Payments require Alembic revision `005`. The [local launcher](../README.md#workspace-dashboard) applies it to SQLite.
 
 ## Import a synthetic CSV
 
@@ -18,6 +18,9 @@ Use UTF-8, comma-separated fields and a header. The limit is 1 MiB, 40 columns a
 | Required | `transaction_id`, `payment_reference`, `gateway`, `occurred_at`, `amount`, `currency`, `counterparty`, `status` |
 | Optional | `order_id`, `kind` (defaults to payment), `settlement_status`, `refund_status` |
 | Payment status | success, pending, failed, declined, completed, reversed, refunded |
+| Kind | payment, merchant_payment, transfer, cash_in, cash_out, refund |
+| Settlement status | settled, pending, failed, not_applicable |
+| Refund status | none, pending, completed, failed, partial, refunded |
 
 ## Try a duplicate charge
 
