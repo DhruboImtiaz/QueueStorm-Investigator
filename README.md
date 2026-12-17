@@ -8,7 +8,7 @@ Use synthetic data in the demo. A new customer has no linked payment history. An
 
 ## Current architecture
 
-**Phase 1 is live.** Each organization has its own team, customers and ticket queue. A user can belong to several organizations and hold a different role in each.
+**Phase 1 is live. Phase 2 is on the `phase-2` branch for testing.** Each organization has its own team, customers and ticket queue. A user can belong to several organizations and hold a different role in each.
 
 ```mermaid
 flowchart TD
@@ -22,10 +22,14 @@ flowchart TD
     Web -->|Forward to /v1 with access token| API
     API -->|Verify identity| Auth
     API -->|SQLAlchemy as qs_runtime over TLS| DB
+    Preview["Local dashboard · Phase 2"] -->|Preview or confirm CSV| TestAPI["Local FastAPI"]
+    Preview -->|Simulate or investigate| TestAPI
+    TestAPI -->|Verify identity| Auth
+    TestAPI -->|SQLAlchemy| Test[("Local SQLite · revision 005")]
 ```
 
 - **Access.** FastAPI verifies the access token and checks organization membership, role and assignment. PostgreSQL applies row-level policies using the identity the API sets for each transaction. Only the backend needs database credentials.
-- **Investigation.** The API ranks transactions from the customer's linked account against the complaint. It saves the result and evidence reasons with the ticket. The browser cannot supply transaction history to the workspace API.
+- **Investigation.** The API ranks transactions from the customer's linked account against the complaint. It saves the result and evidence reasons with the ticket. Tickets use stored records. On Phase 2, customers without linked accounts can use imported or simulated payments. CSV evidence always requires human review.
 - **Review.** Owners and managers assign tickets. Support agents see only their assigned tickets. The assignee proposes a resolution, then an owner or manager approves it or returns it for changes. Approval updates the ticket without moving money.
 
 | Completed phase | What shipped |
@@ -35,9 +39,9 @@ flowchart TD
 
 The hosted database uses Alembic revision `003`. See [how matching works](docs/architecture.md), [Supabase setup](docs/architecture.md#supabase-setup) and [workspace permissions and limits](docs/workspaces.md).
 
-## Phase 2 in progress
+## Phase 2 testing
 
-The `phase-2` branch adds a [payment explorer and simulator](docs/payments.md) for owners and managers. Its local schema is revision `004`. The simulator creates demo customers and tickets with separate payment records and evaluation labels. CSV imports remain planned. These changes are separate from the live Phase 1 deployment.
+The `phase-2` branch adds a [payment explorer, CSV imports and simulator](docs/payments.md) for owners and managers. The local launcher upgrades SQLite to revision `005`. Use **Payments → Import CSV → Use sample CSV** to preview three transactions. The simulator also creates demo tickets and separate evaluation labels. The branch has not been merged or deployed.
 
 ## Run locally
 

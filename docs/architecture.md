@@ -6,10 +6,10 @@ The FastAPI application lives in `apps/api`. The root entry point preserves the 
 
 | Entry point | Account selection | Stored result |
 | --- | --- | --- |
-| Workspace ticket under `/v1/organizations/{org}/tickets` | FastAPI verifies the user's workspace access and loads the ticket customer's linked account. On Phase 2, a customer without an account can have [simulated payments](payments.md). Otherwise the history is empty. | `qs_ticket_investigations` and `qs_evidence` |
+| Workspace ticket under `/v1/organizations/{org}/tickets` | FastAPI verifies the user's workspace access and loads the ticket customer's linked account. On Phase 2, a customer without an account can have [imported or simulated payments](payments.md). Otherwise the history is empty. | `qs_ticket_investigations` and `qs_evidence` |
 | Standalone `/investigations` | A demo token in development or a verified user UUID in production identifies one linked account. | `qs_investigations` |
 
-The [workspace guide](workspaces.md) covers invitation and assignment rules. Both entry points use the same matching engine. Only the development sandbox accepts caller-supplied transaction history.
+The [workspace guide](workspaces.md) covers invitation and assignment rules. Both entry points use the same matching engine. Only the development sandbox accepts ad hoc history during an investigation. Phase 2 imports use a separate preview and confirmation flow. The API stores CSV payments in `qs_imported_payments` with an audit entry in `qs_payment_imports`. CSV evidence requires human review even when an exact reference matches.
 
 ## Matching and storage
 

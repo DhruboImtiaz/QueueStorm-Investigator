@@ -733,6 +733,11 @@ export default function Workspace({
                       {detail.latest.human_review_required &&
                         " · Human review required"}
                     </p>
+                    {detail.latest.reason_codes.includes("unverified_csv_history") && (
+                      <div className="alert">
+                        Unverified CSV evidence. Confirm the payment with the provider before resolving.
+                      </div>
+                    )}
                     <p>{detail.latest.agent_summary}</p>
                     <p>{detail.latest.recommended_next_action}</p>
                     <small>

@@ -4,7 +4,7 @@ The browser signs in with Supabase. The Next.js frontend on Netlify forwards aut
 
 ## 1. Check Supabase
 
-Apply Alembic revision `003` once with an administrator before enabling workspaces. If `public.alembic_version` already reports `003`, skip the migration. Check that the API login is `qs_runtime`, has no RLS bypass and uses the same Supabase project as Auth. See [database setup](architecture.md#supabase-setup).
+The live Phase 1 release requires revision `003`. For a Phase 2 test deployment, use an isolated database. Back up the database and run `alembic upgrade head` as a migration administrator before starting the new API. Confirm that `public.alembic_version` reports `005`. Revision `004` adds simulations and `005` adds CSV imports. Keep the hosted Phase 1 database on `003` until the release is approved. Check that the API login is `qs_runtime`, has no RLS bypass and uses the same Supabase project as Auth. See [database setup](architecture.md#supabase-setup).
 
 ## 2. Set up the API
 

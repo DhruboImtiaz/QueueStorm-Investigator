@@ -40,7 +40,11 @@ export type Detail = Ticket & {
     relevant_transaction_id: string | null;
   };
 };
-export type Customer = { customer_id: string; name: string };
+export type Customer = {
+  customer_id: string;
+  name: string;
+  can_import: boolean;
+};
 export const roles = {
   owner: "Owner",
   manager: "Manager",

@@ -25,7 +25,7 @@ An accepted invitation cannot be used to rejoin after removal. The API creates t
 
 Create a ticket for a new or existing customer. Assign it, run an investigation and add internal notes. The assignee submits a resolution. An owner or manager reviews it and can approve it or send it back for changes. Returning a ticket clears the proposed resolution. Approving a ticket records a status change only. It never triggers a payment or a refund.
 
-Manual customer creation does not attach a financial account. An administrator must verify the customer's identity and link an account in the database to make payment records available. The API accepts no client-supplied transaction history. A customer without a linked account has no matches unless the [Phase 2 simulator](payments.md) created payments for that customer. Orders and payments remain in the original account tables. Existing Phase 0 accounts do not automatically become members of a workspace.
+Manual customer creation does not attach a financial account. An administrator must verify the customer's identity and link an account in the database to make payment records available. The investigation endpoint uses stored records only. A customer without a linked account can have [CSV or simulated payments](payments.md) on Phase 2. Owners and managers can import payments for one customer at a time, view history and simulate tickets. Agents can investigate assigned tickets. Original account tables remain separate. Existing Phase 0 accounts do not automatically become members of a workspace.
 
 ## Isolation and deployment
 
@@ -33,7 +33,7 @@ The API checks the verified identity, organization membership and action-specifi
 
 Workspace endpoints use the `/v1` prefix. Next.js forwards `/api/v1` to FastAPI. Set `QUEUE_API_URL` to the private API origin before building for a hosted environment. Use a Supabase project with the corresponding confirmation redirect URLs configured.
 
-For PostgreSQL, a migration administrator applies revision 003 for Phase 1 or 004 for a Phase 2 test environment. Use the restricted `qs_runtime` connection and `ENV=production` to run the API. The migration creates workspace tables and a private schema for membership checks. It adds a policy to read verified customer transactions in the current organization. It leaves existing account history intact. Take a backup before rollout. Downgrade refuses to discard populated user profiles.
+For PostgreSQL, a migration administrator applies revision 003 for Phase 1 or 005 for a Phase 2 test environment. Use the restricted `qs_runtime` connection and `ENV=production` to run the API. The migration creates workspace tables and a private schema for membership checks. It adds a policy to read verified customer transactions in the current organization. It leaves existing account history intact. Take a backup before rollout. Downgrade refuses to discard populated user profiles.
 
 Run `python -m pytest -q` for API checks with isolated identities, then `python tests/docker_check.py` for disposable PostgreSQL policy tests and the persistence check. Run `npm run typecheck` and `npm run build` from `apps/web`. SQLite exercises application permissions only. PostgreSQL also enforces row policies.
 

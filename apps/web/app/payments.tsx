@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
 import { ChevronDown, FlaskConical, Search } from "lucide-react";
+import Imports from "./imports";
 import { api, type Customer } from "./api";
 
 type Payment = {
@@ -18,7 +19,7 @@ type Payment = {
   currency: string | null;
   settlement_status: string | null;
   refund_status: string | null;
-  source: "account" | "simulator";
+  source: "account" | "simulator" | "csv";
 };
 type Page = { items: Payment[]; has_more: boolean };
 type Batch = {
@@ -54,6 +55,7 @@ export default function Payments({
   onError,
   openTicket,
 }: Props) {
+  const [revision, setRevision] = useState(0);
   const [simulation, setSimulation] = useState(false);
   const [batch, setBatch] = useState<Batch | null>(null);
   const [query, setQuery] = useState("");
@@ -89,7 +91,7 @@ export default function Payments({
       valid = false;
       window.clearTimeout(timer);
     };
-  }, [root, query, customer, offset, batch, refresh]);
+  }, [root, query, customer, offset, batch, refresh, revision]);
 
   function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -110,6 +112,20 @@ export default function Payments({
   }
   return (
     <>
+      <Imports
+        root={root}
+        customers={customers}
+        busy={busy}
+        action={action}
+        onSaved={async (id) => {
+          setBatch(null);
+          setCustomer(id);
+          setQuery("");
+          setOffset(0);
+          setRevision((n) => n + 1);
+          await reloadQueue();
+        }}
+      />
       <section className="card simulator">
         <div className="row">
           <div>
@@ -234,7 +250,7 @@ export default function Payments({
               <p>
                 {query || customer || offset
                   ? "Try another search or clear the customer filter."
-                  : "Run a simulation to investigate a sample payment."}
+                  : "Import a CSV or run a simulation to try a sample payment."}
               </p>
             </div>
           ) : (
@@ -251,7 +267,9 @@ export default function Payments({
                       {p.gateway} ·{" "}
                       {p.source === "simulator"
                         ? "Simulated"
-                        : "Linked account"}
+                        : p.source === "csv"
+                          ? "CSV · Unverified"
+                          : "Linked account"}
                     </small>
                   </div>
                   <div className="money">
