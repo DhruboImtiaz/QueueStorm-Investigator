@@ -292,7 +292,10 @@ export default function Portal({
                       Refresh status
                     </button>
                   </div>
-                  <span className="badge">{states[current.status]}</span>
+                  <span className="badge" data-status={current.status}>
+                    <i />
+                    {states[current.status]}
+                  </span>
                   <p>{current.complaint}</p>
                   {current.messages.map((m, i) => (
                     <div className="record" key={i}>

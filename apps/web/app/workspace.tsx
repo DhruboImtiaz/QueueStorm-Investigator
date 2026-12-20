@@ -8,6 +8,9 @@ import {
 } from "react";
 import {
   MessagesSquare,
+  PanelLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
   ArrowRight,
   ChevronRight,
   ClipboardCopy,
@@ -83,7 +86,7 @@ function Dialog({
     >
       <div className="row">
         <h2>{title}</h2>
-        <button aria-label="Close" onClick={close}>
+        <button className="icon-button" aria-label="Close" onClick={close}>
           <X size={18} />
         </button>
       </div>
@@ -108,12 +111,40 @@ export default function Workspace({
   logout,
   portal,
 }: Props) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawer = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    try {
+      setCollapsed(localStorage.getItem("qs-sidebar-collapsed") === "true");
+    } catch {
+      // The preference is optional when browser storage is blocked.
+    }
+    const narrowScreen = window.matchMedia("(max-width: 980px)");
+    const closeOnDesktop = () => {
+      if (!narrowScreen.matches) drawer.current?.close();
+    };
+    narrowScreen.addEventListener("change", closeOnDesktop);
+    return () => narrowScreen.removeEventListener("change", closeOnDesktop);
+  }, []);
+
+  function toggleSidebar() {
+    setCollapsed(!collapsed);
+    try {
+      localStorage.setItem("qs-sidebar-collapsed", String(!collapsed));
+    } catch {
+      // Keep the in-memory preference for this visit.
+    }
+  }
+
   const [paymentRefresh, setPaymentRefresh] = useState(0);
   const [tab, setTab] = useState("Overview"),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
-    [loading, setLoading] = useState(true);
+    [loadState, setLoadState] = useState<"loading" | "ready" | "failed">(
+      "loading",
+    );
   const [tickets, setTickets] = useState<Ticket[]>([]),
     [team, setTeam] = useState<Team>({ members: [], invitations: [] }),
     [customers, setCustomers] = useState<Customer[]>([]);
@@ -152,6 +183,14 @@ export default function Workspace({
     setTickets(queue);
     setTeam(people);
     setCustomers(clients);
+    setLoadState("ready");
+  }
+  function refreshWorkspace() {
+    return action(async () => {
+      reload();
+      await load();
+      setPaymentRefresh((n) => n + 1);
+    });
   }
   function handleFailure(e: unknown) {
     if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
@@ -161,6 +200,7 @@ export default function Workspace({
       setModal("");
       setShare("");
       setCustomer("");
+      setLoadState("failed");
       setTickets([]);
       setTeam({ members: [], invitations: [] });
       setCustomers([]);
@@ -173,9 +213,10 @@ export default function Workspace({
     setError(e instanceof Error ? e.message : "Request failed");
   }
   useEffect(() => {
-    load()
-      .catch(handleFailure)
-      .finally(() => setLoading(false));
+    load().catch((e) => {
+      setLoadState("failed");
+      handleFailure(e);
+    });
   }, [root]);
   async function action(fn: () => Promise<void>) {
     setBusy(true);
@@ -231,69 +272,141 @@ export default function Workspace({
   ) : notice ? (
     <p role="status">{notice}</p>
   ) : null;
-  return (
-    <main className="shell">
-      <aside>
-        <Brand />
-        <select
-          aria-label="Current organization"
-          value={org.org_id}
-          onChange={(e) =>
-            e.target.value === "new" ? create() : select(e.target.value)
-          }
-          disabled={busy}
-        >
-          {profile.organizations.map((o) => (
-            <option key={o.org_id} value={o.org_id}>
-              {o.name}
-            </option>
-          ))}
-          <option value="new">+ New workspace</option>
-        </select>
-        <nav>
+  function sidebar(mobile: boolean) {
+    const compact = !mobile && collapsed;
+    const toggleLabel = mobile
+      ? "Close sidebar"
+      : compact
+        ? "Expand sidebar"
+        : "Collapse sidebar";
+    const ToggleIcon = mobile ? X : compact ? PanelLeftOpen : PanelLeftClose;
+    const closeDrawer = () => drawer.current?.close();
+    return (
+      <aside className="sidebar">
+        <div className="sidebar-top">
+          {!compact && <Brand />}
+          <button
+            className="icon-button"
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            aria-expanded={!compact}
+            aria-controls={mobile ? "mobile-sidebar" : "workspace-nav"}
+            onClick={mobile ? closeDrawer : toggleSidebar}
+          >
+            <ToggleIcon size={20} />
+          </button>
+        </div>
+        {!compact && (
+          <select
+            aria-label="Current organization"
+            value={org.org_id}
+            onChange={(e) => {
+              closeDrawer();
+              if (e.target.value === "new") create();
+              else select(e.target.value);
+            }}
+            disabled={busy}
+          >
+            {profile.organizations.map((o) => (
+              <option key={o.org_id} value={o.org_id}>
+                {o.name}
+              </option>
+            ))}
+            <option value="new">+ New workspace</option>
+          </select>
+        )}
+        <nav id={mobile ? undefined : "workspace-nav"} aria-label="Workspace">
           {nav
             .filter(([name]) => name !== "Payments" || manage)
             .map(([name, Icon]) => (
               <button
                 key={name}
-                className={tab === name ? "selected" : ""}
-                onClick={() => go(name)}
+                aria-label={name}
+                title={compact ? name : undefined}
+                aria-current={tab === name ? "page" : undefined}
+                onClick={() => {
+                  closeDrawer();
+                  go(name);
+                }}
               >
-                <Icon size={18} />
-                {name}
+                <Icon size={19} />
+                {!compact && name}
               </button>
             ))}
         </nav>
-        <button className="portal-link" onClick={portal}>
-          <MessagesSquare size={17} />
-          Customer portal
+        <button
+          className="portal-link"
+          aria-label="Customer portal"
+          title={compact ? "Customer portal" : undefined}
+          onClick={() => {
+            closeDrawer();
+            portal();
+          }}
+        >
+          <MessagesSquare size={19} />
+          {!compact && "Customer portal"}
         </button>
         <div className="identity">
-          <span className="avatar">{profile.name[0]?.toUpperCase()}</span>
-          <div>
-            <b>{profile.name}</b>
-            <small>{roles[org.role]}</small>
-          </div>
-          <button aria-label="Sign out" onClick={logout}>
-            <LogOut size={17} />
+          {!compact && (
+            <>
+              <span className="avatar">{profile.name[0]?.toUpperCase()}</span>
+              <div>
+                <b>{profile.name}</b>
+                <small>{roles[org.role]}</small>
+              </div>
+            </>
+          )}
+          <button
+            className="icon-button"
+            aria-label="Sign out"
+            title="Sign out"
+            onClick={logout}
+          >
+            <LogOut size={18} />
           </button>
         </div>
       </aside>
+    );
+  }
+
+  return (
+    <main className={collapsed ? "shell collapsed" : "shell"}>
+      {sidebar(false)}
+      <dialog
+        id="mobile-sidebar"
+        aria-label="Workspace navigation"
+        className="drawer"
+        ref={drawer}
+        onClose={() => setDrawerOpen(false)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) drawer.current?.close();
+        }}
+      >
+        {sidebar(true)}
+      </dialog>
       <section className="desk">
         <header>
+          <button
+            className="icon-button mobile-menu"
+            aria-label="Open sidebar"
+            aria-expanded={drawerOpen}
+            aria-controls="mobile-sidebar"
+            onClick={() => {
+              drawer.current?.showModal();
+              setDrawerOpen(true);
+            }}
+          >
+            <PanelLeft size={20} />
+          </button>
           <div className="crumb">
-            {org.name} <ChevronRight size={14} /> {tab}
+            <span>{org.name}</span> <ChevronRight size={14} /> <b>{tab}</b>
           </div>
           <button
+            className="icon-button"
             aria-label="Refresh"
-            disabled={busy}
-            onClick={() =>
-              action(async () => {
-                reload();
-                await load();
-                setPaymentRefresh((n) => n + 1);
-              })
-            }
+            title="Refresh"
+            disabled={busy || loadState === "loading"}
+            onClick={refreshWorkspace}
           >
             <RefreshCw size={16} />
           </button>
@@ -314,7 +427,7 @@ export default function Workspace({
                       : "Your profile and workspace preferences."}
               </p>
             </div>
-            {manage && isQueue ? (
+            {loadState === "ready" && manage && isQueue ? (
               <button
                 className="primary"
                 onClick={() => setModal("New ticket")}
@@ -322,7 +435,7 @@ export default function Workspace({
                 <Plus size={17} />
                 New ticket
               </button>
-            ) : tab === "Team" && owner ? (
+            ) : loadState === "ready" && tab === "Team" && owner ? (
               <button
                 className="primary"
                 onClick={() => setModal("Invite teammate")}
@@ -333,8 +446,16 @@ export default function Workspace({
             ) : null}
           </div>
           {!modal && feedback}
-          {loading ? (
-            <p>Loading workspace…</p>
+          {loadState === "loading" ? (
+            <p role="status">Loading workspace…</p>
+          ) : loadState === "failed" ? (
+            <section className="card">
+              <h3>Workspace data unavailable</h3>
+              <button disabled={busy} onClick={refreshWorkspace}>
+                <RefreshCw size={16} />
+                {busy ? "Retrying…" : "Try again"}
+              </button>
+            </section>
           ) : tab === "Payments" && manage ? (
             <Payments
               root={root}
@@ -358,7 +479,7 @@ export default function Workspace({
                   {Object.entries(states).map(([k, label]) => (
                     <button key={k} onClick={() => go("Tickets", k)}>
                       <span>
-                        <i className={k} />
+                        <i data-status={k} />
                         {label}
                       </span>
                       <strong>
@@ -433,12 +554,13 @@ export default function Workspace({
                           })
                         }
                       >
-                        <div>
+                        <div className="ticket-info">
                           <small>
                             {t.ticket_id} ·{" "}
                             {new Date(t.created_at * 1000).toLocaleDateString()}
                           </small>
                           <b>{t.customer}</b>
+                          <span>{t.complaint}</span>
                           <small className="routing">
                             <strong data-priority={t.priority}>
                               {t.priority}
@@ -446,11 +568,10 @@ export default function Workspace({
                             · {t.department.replaceAll("_", " ")} ·{" "}
                             <Deadline due={t.due_at} />
                           </small>
-                          <span>{t.complaint}</span>
                         </div>
                         <span className="assignee">{member(t.assignee)}</span>
-                        <span className="badge">
-                          <i className={t.status} />
+                        <span className="badge" data-status={t.status}>
+                          <i />
                           {states[t.status]}
                         </span>
                         <ChevronRight size={16} />

@@ -99,8 +99,8 @@ export default function CaseDesk({
   return (
     <>
       <div className="case-strip">
-        <span className="badge">
-          <i className={t.status} />
+        <span className="badge" data-status={t.status}>
+          <i />
           {states[t.status]}
         </span>
         <strong data-priority={t.priority}>{t.priority} priority</strong>

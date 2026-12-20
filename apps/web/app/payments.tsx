@@ -211,7 +211,8 @@ export default function Payments({
             <Search size={16} />
             <input
               aria-label="Search payments"
-              placeholder="Search reference, merchant, status or ID"
+              placeholder="Search payments"
+              title="Search by reference, merchant, status or ID"
               maxLength={100}
               value={query}
               onChange={(e) => {
