@@ -1,9 +1,9 @@
 """Organization onboarding, team management and scoped support operations."""
 
+import json
 import secrets
 import time
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from hashlib import sha256
 from typing import Annotated, Callable, Literal
 from uuid import uuid4
@@ -12,7 +12,7 @@ from auth import verified_identity
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
-from routers.investigations import Ticket, run_investigation
+from services.cases import SLA_HOURS, analyze, event, intake, timeline, transition
 from sqlalchemy.exc import IntegrityError
 from storage import session, url
 
@@ -209,9 +209,27 @@ def change_role(org: str, uid: str, body: Role, user: User):
 @router.delete("/organizations/{org}/members/{uid}")
 def remove(org: str, uid: str, user: User):
     user.require(org, "owner")
+    affected = user.all(
+        """SELECT ticket_id,coalesce(stage,status) AS state,revision FROM qs_tickets
+                       WHERE org_id=:org AND assignee=:uid"""
+        + (" FOR UPDATE" if user.postgres else ""),
+        org=org,
+        uid=uid,
+    )
+    for t in affected:
+        event(
+            user,
+            org,
+            t["ticket_id"],
+            t["revision"] + 1,
+            "member_removed",
+            t["state"],
+            t["state"],
+            f"Removed {uid} from assignment",
+        )
     # Reassign outstanding work without discarding pending resolution notes.
     user.sql(
-        """UPDATE qs_tickets SET assignee=CASE WHEN status='resolved' THEN NULL ELSE :owner END
+        """UPDATE qs_tickets SET revision=revision+1,assignee=CASE WHEN status='resolved' THEN NULL ELSE :owner END
         WHERE org_id=:org AND assignee=:uid""",
         {"org": org, "uid": uid, "owner": user.uid},
     )
@@ -295,7 +313,7 @@ def accept(body: Claim, user: User):
     return row
 
 
-def visible(user, org, tid=None):
+def visible(user, org, tid=None, customer=None):
     role = user.require(org)
     condition = "t.org_id=:org"
     args = {"org": org}
@@ -305,13 +323,35 @@ def visible(user, org, tid=None):
     if tid:
         condition += " AND t.ticket_id=:ticket"
         args["ticket"] = tid
-    return user.all(
-        f"""SELECT t.ticket_id,t.status,t.complaint,t.assignee,t.resolution,t.created_at,
+    if customer:
+        condition += " AND t.customer_id=:cid AND t.ticket_id<>:current"
+        args.update(cid=customer["customer_id"], current=customer["ticket_id"])
+    rows = user.all(
+        f"""SELECT t.ticket_id,coalesce(t.stage,t.status) AS status,t.complaint,t.assignee,t.resolution,t.created_at,
+        t.revision,t.reopened_at,t.portal_id,
+        (SELECT i.result_json FROM qs_ticket_investigations i WHERE i.org_id=t.org_id AND i.ticket_id=t.ticket_id
+         ORDER BY i.created_at DESC LIMIT 1) AS snapshot,
         c.name AS customer,c.account_id,t.customer_id FROM qs_tickets t JOIN qs_customers c
         ON t.org_id=c.org_id AND t.customer_id=c.customer_id WHERE {condition}
         ORDER BY t.created_at DESC,t.ticket_id DESC LIMIT 100""",
         **args,
     )
+    for row in rows:
+        latest = json.loads(row.pop("snapshot") or "{}")
+        row["priority"] = latest.get("severity", "medium")
+        row["department"] = latest.get("department", "customer_support")
+        start = row.pop("reopened_at") or row["created_at"]
+        row["due_at"] = (
+            None
+            if row["status"] in ("resolved", "closed")
+            else start + 3600 * SLA_HOURS[row["priority"]]
+        )
+        row["from_portal"] = bool(row.pop("portal_id"))
+        if tid:
+            row["latest"] = latest or None
+        else:
+            row.pop("account_id")
+    return rows
 
 
 def ticket(user, org, tid):
@@ -323,7 +363,7 @@ def ticket(user, org, tid):
 
 @router.get("/organizations/{org}/tickets")
 def tickets(org: str, user: User):
-    return [{k: v for k, v in r.items() if k != "account_id"} for r in visible(user, org)]
+    return visible(user, org)
 
 
 @router.get("/organizations/{org}/customers")
@@ -358,23 +398,28 @@ def create_ticket(org: str, body: NewTicket, user: User):
             "INSERT INTO qs_customers (org_id,customer_id,name) VALUES (:org,:cid,:name)",
             {"org": org, "cid": cid, "name": body.customer},
         )
-    user.sql(
-        """INSERT INTO qs_tickets (org_id,ticket_id,customer_id,complaint,status,created_at)
-        VALUES (:org,:tid,:cid,:complaint,'open',:now)""",
-        {"org": org, "tid": tid, "cid": cid, "complaint": body.complaint, "now": int(time.time())},
-    )
+    intake(user, org, tid, cid, body.complaint)
     return {"ticket_id": tid}
 
 
 @router.get("/organizations/{org}/tickets/{tid}")
 def details(org: str, tid: str, user: User):
-    import json
-
     data = ticket(user, org, tid)
-    data.pop("account_id")
-    result = user.one(
-        """SELECT result_json FROM qs_ticket_investigations WHERE org_id=:org AND ticket_id=:tid
-                    ORDER BY created_at DESC LIMIT 1""",
+    payments = timeline(user, org, data)
+    for payment in payments:
+        minor = payment.pop("amount_minor")
+        payment["amount"] = f"{minor // 100}.{minor % 100:02d}"
+    data["linked"] = bool(data.pop("account_id"))
+    history = user.all(
+        """SELECT e.actor,e.revision,e.action,e.previous_state,e.next_state,e.reason,e.created_at,
+        p.display_name FROM qs_case_events e LEFT JOIN qs_profiles p ON p.user_id=e.actor
+        WHERE e.org_id=:org AND e.ticket_id=:tid ORDER BY e.revision DESC""",
+        org=org,
+        tid=tid,
+    )
+    files = user.all(
+        """SELECT slot,file_name,audience,created_at FROM qs_case_files
+               WHERE org_id=:org AND ticket_id=:tid ORDER BY created_at""",
         org=org,
         tid=tid,
     )
@@ -390,7 +435,10 @@ def details(org: str, tid: str, user: User):
     return {
         **data,
         "comments": comments,
-        "latest": json.loads(result["result_json"]) if result else None,
+        "events": history,
+        "files": files,
+        "payments": payments,
+        "previous": visible(user, org, customer=data),
     }
 
 
@@ -401,16 +449,10 @@ def assign(org: str, tid: str, body: Assignment, user: User):
         "SELECT 1 FROM qs_memberships WHERE org_id=:org AND user_id=:uid", org=org, uid=body.user_id
     ):
         raise HTTPException(404, "Member not found")
-    row = user.one(
-        """UPDATE qs_tickets SET assignee=:uid,status='assigned',resolution=NULL
-        WHERE org_id=:org AND ticket_id=:tid AND status<>'resolved' RETURNING status""",
-        org=org,
-        tid=tid,
-        uid=body.user_id,
-    )
-    if not row:
-        raise HTTPException(409, "Cannot assign this ticket")
-    return row
+    t = ticket(user, org, tid)
+    if t["status"] in ("resolved", "closed", "review", "awaiting_customer"):
+        raise HTTPException(409, "Resume or return this ticket before assigning it.")
+    return transition(user, org, t, "assigned", "assigned", body.user_id, assignee=body.user_id)
 
 
 @router.post("/organizations/{org}/tickets/{tid}/comments", status_code=201)
@@ -433,55 +475,52 @@ def comment(org: str, tid: str, body: Note, user: User):
 
 @router.post("/organizations/{org}/tickets/{tid}/investigate", status_code=201)
 def investigate(org: str, tid: str, user: User):
-    t = ticket(user, org, tid)
-    result = run_investigation(
-        Ticket(ticket_id=tid, complaint=t["complaint"]),
-        t["account_id"],
-        user.sql,
-        datetime.now(UTC),
-        workspace_customer=(org, t["customer_id"]),
-    )
-    args = {"org": org, "tid": tid, "id": result.investigation_id}
-    user.sql(
-        """INSERT INTO qs_ticket_investigations
-        (org_id,ticket_id,investigation_id,investigator,result_json,created_at)
-        VALUES (:org,:tid,:id,:uid,:result,:at)""",
-        {**args, "uid": user.uid, "result": result.model_dump_json(), "at": time.time_ns()},
-    )
-    for reason in set(result.reason_codes):
-        user.sql(
-            """INSERT INTO qs_evidence (org_id,ticket_id,investigation_id,reason)
-             VALUES (:org,:tid,:id,:reason)""",
-            {**args, "reason": reason},
-        )
-    return result
+    return analyze(user, org, ticket(user, org, tid))
 
 
 @router.post("/organizations/{org}/tickets/{tid}/submit")
 def submit(org: str, tid: str, body: Note, user: User):
-    ticket(user, org, tid)
-    row = user.one(
-        """UPDATE qs_tickets SET status='review',resolution=:note WHERE org_id=:org
-        AND ticket_id=:tid AND assignee=:uid AND status='assigned' RETURNING status""",
-        org=org,
-        tid=tid,
-        uid=user.uid,
-        note=body.text,
-    )
-    if not row:
-        raise HTTPException(409, "Only the assignee can submit an assigned ticket")
-    return row
+    t = ticket(user, org, tid)
+    if t["assignee"] != user.uid or t["status"] != "assigned":
+        raise HTTPException(409, "Only the assignee can submit an investigating ticket")
+    return transition(user, org, t, "submitted", "review", body.text, resolution=body.text)
+
+
+class Decision(Note):
+    revision: int = Field(ge=0)
 
 
 @router.post("/organizations/{org}/tickets/{tid}/approve")
-def approve(org: str, tid: str, user: User):
+def approve(org: str, tid: str, user: User, body: Decision | None = None):
     user.require(org, "owner", "manager")
-    row = user.one(
-        """UPDATE qs_tickets SET status='resolved' WHERE org_id=:org AND ticket_id=:tid
-      AND status='review' RETURNING status""",
-        org=org,
-        tid=tid,
-    )
-    if not row:
+    t = ticket(user, org, tid)
+    if t["status"] != "review":
         raise HTTPException(409, "Ticket must be awaiting review")
-    return row
+    if not body:
+        raise HTTPException(422, "Enter an approval reason and review the current proposal")
+    if body.revision != t["revision"]:
+        raise HTTPException(409, "The proposal changed. Refresh before approving.")
+    return transition(user, org, t, "approved", "resolved", body.text, resolution=t["resolution"])
+
+
+class Change(Decision):
+    action: Literal["request", "resume", "escalate", "return", "reopen", "close"]
+
+
+@router.post("/organizations/{org}/tickets/{tid}/transition")
+def change(org: str, tid: str, body: Change, user: User):
+    t = ticket(user, org, tid)
+    if body.action in ("return", "close", "reopen"):
+        user.require(org, "owner", "manager")
+    allowed = {
+        "request": {"assigned": "awaiting_customer"},
+        "resume": {"awaiting_customer": "assigned", "escalated": "assigned"},
+        "escalate": {"assigned": "escalated"},
+        "return": {"review": "assigned"},
+        "reopen": {"resolved": "reopened"},
+        "close": {"resolved": "closed"},
+    }
+    state = allowed[body.action].get(t["status"])
+    if not state or t["revision"] != body.revision:
+        raise HTTPException(409, "This action is unavailable. Refresh the ticket.")
+    return transition(user, org, t, body.action, state, body.text, resolution=t["resolution"])

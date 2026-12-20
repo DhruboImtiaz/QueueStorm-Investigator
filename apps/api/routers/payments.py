@@ -1,12 +1,12 @@
 """Workspace payment explorer and isolated synthetic support cases."""
 
-import time
 from datetime import UTC, datetime
 from decimal import Decimal
 
 from fastapi import APIRouter, Query
 from pydantic import Field
 from routers.workspaces import Form, User, key
+from services.cases import intake
 from services.simulator import Scenario, simulate
 
 router = APIRouter(prefix="/v1/organizations/{org}")
@@ -35,11 +35,6 @@ def generate(org: str, body: Simulation, user: User):
             {**args, "name": f"Demo customer {prefix}"},
         )
         user.sql(
-            """INSERT INTO qs_tickets(org_id,ticket_id,customer_id,complaint,status,created_at)
-               VALUES (:org,:tid,:cid,:complaint,'open',:at)""",
-            {**args, "complaint": complaint, "at": int(time.time())},
-        )
-        user.sql(
             """INSERT INTO qs_simulated_payments
                (org_id,customer_id,transaction_id,order_id,gateway,payment_reference,
                 occurred_at,kind,amount_minor,currency,counterparty,status,settlement_status,refund_status)
@@ -47,6 +42,7 @@ def generate(org: str, body: Simulation, user: User):
                 :occurred_at,:kind,:amount_minor,:currency,:counterparty,:status,:settlement_status,:refund_status)""",
             [{**args, **row} for row in rows],
         )
+        intake(user, org, ticket, cid, complaint)
         user.sql(
             """INSERT INTO qs_simulation_labels
                (org_id,ticket_id,customer_id,expected_transaction_id,scenario,created_by)
