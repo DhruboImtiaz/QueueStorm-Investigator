@@ -7,9 +7,8 @@ import {
   type ReactNode,
 } from "react";
 import {
-  Activity,
+  MessagesSquare,
   ArrowRight,
-  Check,
   ChevronRight,
   ClipboardCopy,
   CreditCard,
@@ -38,6 +37,8 @@ import {
 } from "./api";
 import Brand from "./brand";
 import Payments from "./payments";
+import CaseDesk, { Deadline } from "./case-desk";
+import { PortalAccess } from "./portal";
 
 type Props = {
   profile: Profile;
@@ -46,6 +47,7 @@ type Props = {
   create: () => void;
   reload: () => void;
   logout: () => void;
+  portal: () => void;
 };
 const nav = [
   ["Overview", LayoutDashboard],
@@ -72,6 +74,7 @@ function Dialog({
   return (
     <dialog
       ref={ref}
+      className={title.startsWith("QS-") ? "case-window" : undefined}
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault();
@@ -103,6 +106,7 @@ export default function Workspace({
   create,
   reload,
   logout,
+  portal,
 }: Props) {
   const [paymentRefresh, setPaymentRefresh] = useState(0);
   const [tab, setTab] = useState("Overview"),
@@ -127,9 +131,13 @@ export default function Workspace({
   const filtered = tickets.filter(
     (t) =>
       (!filter || t.status === filter) &&
-      [t.ticket_id, t.customer, t.complaint].some((v) =>
-        v.toLowerCase().includes(query.toLowerCase()),
-      ),
+      [
+        t.ticket_id,
+        t.customer,
+        t.complaint,
+        t.priority,
+        t.department.replaceAll("_", " "),
+      ].some((v) => v.toLowerCase().includes(query.toLowerCase())),
   );
   const member = (id: string | null) =>
     team.members.find((m) => m.user_id === id)?.display_name || "Unassigned";
@@ -256,6 +264,10 @@ export default function Workspace({
               </button>
             ))}
         </nav>
+        <button className="portal-link" onClick={portal}>
+          <MessagesSquare size={17} />
+          Customer portal
+        </button>
         <div className="identity">
           <span className="avatar">{profile.name[0]?.toUpperCase()}</span>
           <div>
@@ -427,6 +439,13 @@ export default function Workspace({
                             {new Date(t.created_at * 1000).toLocaleDateString()}
                           </small>
                           <b>{t.customer}</b>
+                          <small className="routing">
+                            <strong data-priority={t.priority}>
+                              {t.priority}
+                            </strong>{" "}
+                            · {t.department.replaceAll("_", " ")} ·{" "}
+                            <Deadline due={t.due_at} />
+                          </small>
                           <span>{t.complaint}</span>
                         </div>
                         <span className="assignee">{member(t.assignee)}</span>
@@ -535,6 +554,14 @@ export default function Workspace({
             </>
           ) : (
             <div className="settings">
+              {owner && (
+                <PortalAccess
+                  root={root}
+                  customers={customers}
+                  action={action}
+                  busy={busy}
+                />
+              )}
               {["Profile", ...(owner ? ["Organization"] : [])].map(
                 (section) => (
                   <section key={section} className="card">
@@ -579,10 +606,19 @@ export default function Workspace({
           {modal === "New ticket" ? (
             <form
               onSubmit={form(async (body) => {
-                await update("/tickets", "POST", body);
+                const created = await api<{ ticket_id: string }>(
+                  root + "/tickets",
+                  "POST",
+                  body,
+                );
                 setModal("");
                 setCustomer("");
                 go("Tickets");
+                await load();
+                setDetail(
+                  await api<Detail>(root + "/tickets/" + created.ticket_id),
+                );
+                setModal("view");
               })}
             >
               <label>
@@ -670,136 +706,40 @@ export default function Workspace({
             )
           ) : (
             detail && (
-              <div className="detail">
-                <span className="badge">
-                  <i className={detail.status} />
-                  {states[detail.status]}
-                </span>
-                <h3>{detail.customer}</h3>
-                <p>{detail.complaint}</p>
-                {manage && detail.status !== "resolved" ? (
-                  <form
-                    className="inline"
-                    onSubmit={form((body) =>
-                      update(activeTicket + "/assign", "POST", body),
-                    )}
-                  >
-                    <select
-                      key={detail.assignee}
-                      aria-label="Assign to"
-                      name="user_id"
-                      defaultValue={detail.assignee || ""}
-                      required
-                    >
-                      <option value="" disabled>
-                        Choose teammate
-                      </option>
-                      {team.members.map((m) => (
-                        <option key={m.user_id} value={m.user_id}>
-                          {m.display_name}
-                        </option>
-                      ))}
-                    </select>
-                    <button disabled={busy}>
-                      {detail.status === "review"
-                        ? "Return to queue"
-                        : "Assign"}
-                    </button>
-                  </form>
-                ) : (
-                  <p>Assignee · {member(detail.assignee)}</p>
-                )}
-                <button
-                  className="primary"
-                  disabled={busy}
-                  onClick={() =>
-                    action(() => update(activeTicket + "/investigate", "POST"))
-                  }
-                >
-                  <Activity size={17} />
-                  Run investigation
-                </button>
-                {detail.latest && (
-                  <div className="evidence">
-                    <strong>
-                      {detail.latest.case_type.replaceAll("_", " ")} ·{" "}
-                      {detail.latest.evidence_verdict.replaceAll("_", " ")}
-                    </strong>
-                    <p>
-                      {detail.latest.relevant_transaction_id
-                        ? "Matched transaction · " +
-                          detail.latest.relevant_transaction_id
-                        : "No matching transaction"}
-                      {detail.latest.human_review_required &&
-                        " · Human review required"}
-                    </p>
-                    {detail.latest.reason_codes.includes("unverified_csv_history") && (
-                      <div className="alert">
-                        Unverified CSV evidence. Confirm the payment with the provider before resolving.
-                      </div>
-                    )}
-                    <p>{detail.latest.agent_summary}</p>
-                    <p>{detail.latest.recommended_next_action}</p>
-                    <small>
-                      {detail.latest.reason_codes
-                        .join(" · ")
-                        .replaceAll("_", " ")}
-                    </small>
-                  </div>
-                )}
-                {detail.status === "assigned" &&
-                  detail.assignee === profile.user_id && (
-                    <form
-                      onSubmit={form((body) =>
-                        update(activeTicket + "/submit", "POST", body),
-                      )}
-                    >
-                      <label>
-                        Proposed resolution
-                        <textarea required name="text" maxLength={3000} />
-                      </label>
-                      <button disabled={busy}>Submit for review</button>
-                    </form>
-                  )}
-                {detail.resolution && (
-                  <>
-                    <h3>Resolution</h3>
-                    <p>{detail.resolution}</p>
-                  </>
-                )}
-                {manage && detail.status === "review" && (
-                  <button
-                    disabled={busy}
-                    onClick={() =>
-                      action(() => update(activeTicket + "/approve", "POST"))
-                    }
-                  >
-                    <Check size={15} />
-                    Approve resolution
-                  </button>
-                )}
-                <h3>Internal notes</h3>
-                {detail.comments.map((c, i) => (
-                  <p key={i}>
-                    <b>{c.display_name}</b> · {c.body}
-                  </p>
-                ))}
-                <form
-                  className="inline"
-                  onSubmit={form((body) =>
-                    update(activeTicket + "/comments", "POST", body),
-                  )}
-                >
-                  <input
-                    name="text"
-                    aria-label="Internal note"
-                    placeholder="Add a note"
-                    required
-                    maxLength={3000}
-                  />
-                  <button disabled={busy}>Add</button>
-                </form>
-              </div>
+              <CaseDesk
+                key={detail.ticket_id}
+                t={detail}
+                manage={manage}
+                userId={profile.user_id}
+                team={team}
+                member={member}
+                busy={busy}
+                action={action}
+                root={root + activeTicket}
+                refresh={async () => {
+                  const current = await api<Detail>(root + activeTicket);
+                  setDetail(current);
+                  setTickets((rows) =>
+                    rows.map((row) =>
+                      row.ticket_id === current.ticket_id
+                        ? {
+                            ...row,
+                            status: current.status,
+                            priority: current.priority,
+                            department: current.department,
+                            assignee: current.assignee,
+                            revision: current.revision,
+                            resolution: current.resolution,
+                            due_at: current.due_at,
+                          }
+                        : row,
+                    ),
+                  );
+                }}
+                open={async (id) =>
+                  setDetail(await api<Detail>(root + "/tickets/" + id))
+                }
+              />
             )
           )}
         </Dialog>

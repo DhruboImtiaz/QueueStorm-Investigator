@@ -916,3 +916,247 @@ dialog input[readonly] {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+/* Case workspace */
+.ticket {
+  grid-template-columns: minmax(0, 1fr) 18% 166px 16px;
+}
+.ticket .routing {
+  margin-top: 6px;
+  text-transform: capitalize;
+}
+.ticket .routing b {
+  display: inline;
+  font-weight: 500;
+}
+.routing strong,
+.case-strip strong {
+  text-transform: capitalize;
+  color: var(--blue);
+}
+.routing [data-priority="high"],
+.case-strip strong[data-priority="high"] {
+  color: #975005;
+}
+.routing [data-priority="critical"],
+.case-strip strong[data-priority="critical"],
+.late {
+  color: #ae2c3a;
+}
+.clock {
+  font-weight: 500;
+}
+i.escalated {
+  background: #db553c;
+}
+i.awaiting_customer {
+  background: #cc871c;
+}
+i.closed {
+  background: #526585;
+}
+i.reopened {
+  background: #8e54d1;
+}
+dialog.case-window {
+  width: min(1340px, 96vw);
+  padding: 24px;
+  max-height: 94dvh;
+}
+.case-strip,
+.case-columns,
+.portal-grid {
+  display: grid;
+  gap: 18px;
+}
+.case-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--edge);
+  font-size: 14px;
+  text-transform: capitalize;
+}
+.case-strip button {
+  margin-left: auto;
+  padding: 8px;
+}
+.case-columns {
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr) minmax(0, 1.15fr);
+  align-items: start;
+  gap: 22px;
+}
+.case-columns section {
+  min-width: 0;
+  padding: 18px 0;
+  border-top: 1px solid var(--edge);
+}
+.case-columns section:last-child {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  padding: 18px;
+}
+.case-columns h4,
+.customer-portal h4 {
+  margin: 22px 0 8px;
+  font-size: 15px;
+}
+.case-columns p,
+.customer-portal p {
+  white-space: pre-wrap;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.case-columns .link {
+  display: flex;
+  margin: 8px 0;
+  text-align: left;
+}
+.case-columns summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-weight: 570;
+  font-size: 14px;
+}
+.case-scroll {
+  max-height: 330px;
+  overflow: auto;
+}
+.case-scroll details,
+.case-result {
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  padding: 6px 12px;
+  margin: 5px 0 10px;
+  background: white;
+}
+.case-result {
+  padding: 14px;
+  margin-top: 14px;
+}
+.case-scroll .payment-match {
+  background: #f1f4ff;
+  border-color: #a5b4fa;
+}
+.record {
+  border-left: 2px solid #c4cffb;
+  padding-left: 12px;
+  margin: 14px 0;
+  font-size: 14px;
+}
+.record b {
+  text-transform: capitalize;
+}
+.case-form {
+  margin-top: 14px;
+  gap: 10px;
+}
+.case-form input,
+.case-form select,
+.portal-access select,
+.customer-portal select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.case-form input[type="file"] {
+  font-size: 13px;
+  padding: 9px;
+}
+.portal-access {
+  grid-column: 1/-1;
+  overflow-wrap: anywhere;
+}
+.portal-access form {
+  grid-template-columns: 1fr 1fr auto;
+  align-items: end;
+}
+.portal-access label,
+.portal-grid > * {
+  min-width: 0;
+}
+.customer-portal header {
+  background: var(--navy);
+  color: white;
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.customer-portal .brand {
+  margin-right: auto;
+}
+.customer-portal .content {
+  max-width: 1120px;
+  margin: auto;
+}
+.customer-portal .row {
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.customer-portal select {
+  width: auto;
+}
+.portal-grid {
+  grid-template-columns: 1fr 1.5fr;
+  align-items: start;
+  margin-top: 26px;
+  overflow-wrap: anywhere;
+}
+.complaint-choice {
+  display: grid;
+  text-align: left;
+  width: 100%;
+  margin-top: 12px;
+  justify-content: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.complaint-choice[aria-pressed="true"] {
+  border-color: var(--blue);
+  background: #f0f4ff;
+}
+@media (max-width: 980px) {
+  .ticket {
+    grid-template-columns: minmax(0, 1fr) 152px 16px;
+  }
+  .case-columns {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .case-columns section:first-child {
+    grid-column: 1/-1;
+  }
+  .portal-access form {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .portal-link {
+    grid-column: 1/-1;
+    padding: 5px;
+  }
+  .case-columns,
+  .portal-grid,
+  .ticket {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .case-columns {
+    gap: 8px;
+  }
+  .case-strip {
+    gap: 9px;
+  }
+  dialog.case-window {
+    padding: 16px;
+  }
+  .customer-portal .brand {
+    width: 100%;
+  }
+  .ticket .badge {
+    grid-row: 1;
+  }
+  .ticket div {
+    grid-row: 2;
+  }
+}
