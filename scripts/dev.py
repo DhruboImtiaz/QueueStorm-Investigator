@@ -20,6 +20,8 @@ def settings():
     if not url or not key:
         raise SystemExit("Set the two public Supabase values in apps/web/.env.local first.")
     env = dict(os.environ)
+    if sys.platform == "darwin":
+        env.setdefault("WATCHPACK_POLLING", "true")
     env.update(
         ENV="development",
         DATABASE_URL="sqlite:///workspace.sqlite3",

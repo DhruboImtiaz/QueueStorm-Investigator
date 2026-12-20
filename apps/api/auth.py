@@ -24,7 +24,7 @@ def verified_identity(token: str) -> tuple[str, str | None]:
         response = httpx.get(
             f"{base}/auth/v1/user",
             headers={"apikey": key, "Authorization": f"Bearer {token}"},
-            timeout=5,
+            timeout=12 if os.getenv("ENV") == "development" else 5,
             follow_redirects=False,
         )
         if response.status_code in (400, 401, 403):
