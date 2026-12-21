@@ -32,6 +32,7 @@ import {
   type Team,
   type Ticket,
 } from "./api";
+import CommandPalette, { type Command } from "./command-palette";
 import Dialog from "./dialog";
 import Appearance from "./appearance";
 import Brand from "./brand";
@@ -233,6 +234,49 @@ export default function Workspace({
   ) : notice ? (
     <p role="status">{notice}</p>
   ) : null;
+  function openTicket(id: string) {
+    return action(async () => {
+      setDetail(await api<Detail>(root + "/tickets/" + id));
+      setModal("view");
+    });
+  }
+  const pages = nav.filter(([name]) => name !== "Payments" || manage);
+  const commands: Command[] = pages.map(([name, icon]) => ({
+    label: name,
+    hint: "Workspace",
+    icon,
+    run: () => go(name),
+  }));
+  commands.push({
+    label: "Customer portal",
+    hint: "Customer view",
+    icon: MessagesSquare,
+    run: portal,
+  });
+  if (loadState === "ready") {
+    if (manage)
+      commands.push({
+        label: "New ticket",
+        hint: "Create",
+        icon: Plus,
+        run: () => setModal("New ticket"),
+      });
+    if (owner)
+      commands.push({
+        label: "Invite teammate",
+        hint: "Team",
+        icon: UserPlus,
+        run: () => setModal("Invite teammate"),
+      });
+    for (const ticket of tickets)
+      commands.push({
+        label: ticket.ticket_id,
+        hint: ticket.customer + " · " + states[ticket.status],
+        icon: Inbox,
+        run: () => void openTicket(ticket.ticket_id),
+      });
+  }
+
   function sidebar(mobile: boolean) {
     const compact = !mobile && collapsed;
     const toggleLabel = mobile
@@ -277,23 +321,21 @@ export default function Workspace({
           </select>
         )}
         <nav id={mobile ? undefined : "workspace-nav"} aria-label="Workspace">
-          {nav
-            .filter(([name]) => name !== "Payments" || manage)
-            .map(([name, Icon]) => (
-              <button
-                key={name}
-                aria-label={name}
-                title={compact ? name : undefined}
-                aria-current={tab === name ? "page" : undefined}
-                onClick={() => {
-                  closeDrawer();
-                  go(name);
-                }}
-              >
-                <Icon size={19} />
-                {!compact && name}
-              </button>
-            ))}
+          {pages.map(([name, Icon]) => (
+            <button
+              key={name}
+              aria-label={name}
+              title={compact ? name : undefined}
+              aria-current={tab === name ? "page" : undefined}
+              onClick={() => {
+                closeDrawer();
+                go(name);
+              }}
+            >
+              <Icon size={19} />
+              {!compact && name}
+            </button>
+          ))}
         </nav>
         <button
           className="portal-link"
@@ -362,6 +404,7 @@ export default function Workspace({
           <div className="crumb">
             <span>{org.name}</span> <ChevronRight size={14} /> <b>{tab}</b>
           </div>
+          <CommandPalette commands={commands} disabled={busy} />
           <Appearance />
           <button
             className="icon-button"
@@ -427,12 +470,7 @@ export default function Workspace({
               action={action}
               reloadQueue={load}
               onError={handleFailure}
-              openTicket={(id) =>
-                void action(async () => {
-                  setDetail(await api<Detail>(root + "/tickets/" + id));
-                  setModal("view");
-                })
-              }
+              openTicket={openTicket}
             />
           ) : isQueue ? (
             <>
@@ -505,16 +543,7 @@ export default function Workspace({
                         className="ticket"
                         key={t.ticket_id}
                         disabled={busy}
-                        onClick={() =>
-                          action(async () => {
-                            setDetail(
-                              await api<Detail>(
-                                root + "/tickets/" + t.ticket_id,
-                              ),
-                            );
-                            setModal("view");
-                          })
-                        }
+                        onClick={() => void openTicket(t.ticket_id)}
                       >
                         <div className="ticket-info">
                           <small>
