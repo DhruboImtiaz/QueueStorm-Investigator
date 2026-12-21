@@ -1,6 +1,6 @@
 # Ticket investigation and resolution
 
-Phase 3 uses Alembic revision `006`. Try it in a disposable workspace with synthetic data. The hosted Phase 2 demo uses revision `005` until rollout.
+Phase 3 uses Alembic revision `006`. Try it in a disposable workspace with synthetic data.
 
 ## Follow one complaint
 

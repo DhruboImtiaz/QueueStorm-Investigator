@@ -4,7 +4,7 @@ The browser signs in with Supabase. The Next.js frontend on Netlify forwards aut
 
 ## 1. Check Supabase
 
-Test the release on an isolated database first. Back up the database and run `alembic upgrade head` as a migration administrator before starting the new API. Confirm that `public.alembic_version` reports `006` for Phase 3. The existing Phase 2 demo stays at `005` until rollout. Revision `004` adds simulations, `005` adds CSV imports and `006` adds case stages, portal access, events and files. Check that the API login is `qs_runtime`, has no RLS bypass and uses the same Supabase project as Auth. See [database setup](architecture.md#supabase-setup).
+Test the release on an isolated database first. Back up the database and run `alembic upgrade head` as a migration administrator before starting the new API. Confirm that `public.alembic_version` reports `006` for Phase 3. Revision `004` adds simulations, `005` adds CSV imports and `006` adds case stages, portal access, events and files. Check that the API login is `qs_runtime`, has no RLS bypass and uses the same Supabase project as Auth. See [database setup](architecture.md#supabase-setup).
 
 ## 2. Set up the API
 

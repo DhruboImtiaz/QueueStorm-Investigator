@@ -4,11 +4,11 @@ QueueStorm helps support teams investigate payment complaints in English, Bangla
 
 [Open the live demo](https://queuestorm.netlify.app/) · [Workspace guide](docs/workspaces.md) · [Case guide](docs/cases.md) · [Payment guide](docs/payments.md) · [Deployment guide](docs/hosting.md)
 
-Use synthetic data in the demo. To try an investigation, create a workspace, open **Payments → Simulate payments** and choose **Duplicate charge**. Open the generated ticket and review the investigation. On the Phase 2 demo, click **Run investigation** first. The complaint references the second of two successful payments for one order.
+Use synthetic data in the demo. To try an investigation, create a workspace, open **Payments → Simulate payments** and choose **Duplicate charge**. Open the generated ticket and review the investigation. The complaint references the second of two successful payments for one order.
 
 ## Current architecture
 
-**Phase 3 is implemented on the `phase-3` branch. The hosted demo and `main` still run Phase 2.** The diagram shows the Phase 3 request flow and its target hosting setup. Each organization has its own customers, tickets and payment history. A team member can have different roles across organizations.
+**Phase 3 covers investigation and resolution.** The diagram shows how the staff dashboard and customer portal use the hosted API. Each organization has its own customers, tickets and payment history. A team member can have different roles across organizations.
 
 ```mermaid
 flowchart TD
@@ -55,9 +55,9 @@ flowchart TD
 | 0 · Investigation API | Account-linked matching, stored results and investigation history |
 | 1 · Workspaces | Sign-in, invitations, organization isolation, assignments, notes and review |
 | 2 · Payments | Transaction search, CSV mapping and validation, duplicate checks, import history, payment simulation and evidence source labels |
-| 3 · Investigation and resolution | Automatic triage, case workspace, deadlines, private evidence, approval history, queue analytics and customer portal on `phase-3` |
+| 3 · Investigation and resolution | Automatic triage, case workspace, deadlines, private evidence, approval history, queue analytics and customer portal |
 
-**Deployment.** The hosted dashboard and API track `main`. The Phase 2 service uses Alembic revision `005`. The Phase 3 launcher migrates a separate SQLite database to `006`. Apply `006` on the target database before rolling out the new API. See the [deployment checks](docs/hosting.md#4-test-before-sharing), [matching rules](docs/architecture.md), [Supabase setup](docs/architecture.md#supabase-setup) and [workspace permissions](docs/workspaces.md).
+**Deployment.** The hosted dashboard and API track `main`. Phase 3 requires Alembic revision `006` on Supabase PostgreSQL. Apply migrations before merging changes that depend on them. The local launcher migrates a separate SQLite database. See the [deployment checks](docs/hosting.md#4-test-before-sharing), [matching rules](docs/architecture.md), [Supabase setup](docs/architecture.md#supabase-setup) and [workspace permissions](docs/workspaces.md).
 
 ## Try a CSV investigation
 
