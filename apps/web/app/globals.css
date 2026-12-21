@@ -1558,3 +1558,58 @@ kbd {
     text-overflow: ellipsis;
   }
 }
+
+/* Ticket filters */
+.queue-filters {
+  margin-bottom: 16px;
+}
+.queue-filters .tools {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) auto auto auto;
+  gap: 10px;
+}
+.saved-views,
+.saved-views > div {
+  display: flex;
+  align-items: center;
+}
+.saved-views {
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.saved-views > div {
+  max-width: 100%;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.saved-views button {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.saved-views button[aria-label] {
+  padding-inline: 8px;
+  flex: none;
+  color: var(--mid);
+}
+.saved-views button:focus-visible {
+  outline-offset: -3px;
+}
+.saved-views button[aria-pressed="true"] {
+  background: var(--wash);
+  color: var(--blue);
+}
+@media (max-width: 1080px) {
+  .queue-filters .tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 520px) {
+  .queue-filters .tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

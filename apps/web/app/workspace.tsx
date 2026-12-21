@@ -14,7 +14,6 @@ import {
   LogOut,
   Plus,
   RefreshCw,
-  Search,
   Settings2,
   UserPlus,
   Users,
@@ -32,6 +31,8 @@ import {
   type Team,
   type Ticket,
 } from "./api";
+import QueueFilters from "./queue-filters";
+import { blank, matches } from "./filters";
 import CommandPalette, { type Command } from "./command-palette";
 import Dialog from "./dialog";
 import Appearance from "./appearance";
@@ -110,8 +111,7 @@ export default function Workspace({
   const [tickets, setTickets] = useState<Ticket[]>([]),
     [team, setTeam] = useState<Team>({ members: [], invitations: [] }),
     [customers, setCustomers] = useState<Customer[]>([]);
-  const [filter, setFilter] = useState(""),
-    [query, setQuery] = useState(""),
+  const [filter, setFilter] = useState(blank),
     [modal, setModal] = useState(""),
     [detail, setDetail] = useState<Detail | null>(null);
   const [share, setShare] = useState(""),
@@ -121,17 +121,7 @@ export default function Workspace({
     root = "/organizations/" + org.org_id;
   const isOverview = tab === "Overview",
     isQueue = isOverview || tab === "Tickets";
-  const filtered = tickets.filter(
-    (t) =>
-      (!filter || t.status === filter) &&
-      [
-        t.ticket_id,
-        t.customer,
-        t.complaint,
-        t.priority,
-        t.department.replaceAll("_", " "),
-      ].some((v) => v.toLowerCase().includes(query.toLowerCase())),
-  );
+  const filtered = tickets.filter((t) => matches(t, filter));
   const member = (id: string | null) =>
     team.members.find((m) => m.user_id === id)?.display_name || "Unassigned";
   const title = modal === "view" ? detail?.ticket_id || "Ticket" : modal;
@@ -202,8 +192,7 @@ export default function Workspace({
     }
   }
   function go(page: string, status = "") {
-    setFilter(status);
-    setQuery("");
+    setFilter({ ...blank, status });
     setTab(page);
     setNotice("");
     setError("");
@@ -496,32 +485,15 @@ export default function Workspace({
                     <button className="link" onClick={() => go("Tickets")}>
                       View all <ArrowRight size={14} />
                     </button>
-                  ) : (
-                    <div className="tools">
-                      <label className="search">
-                        <Search size={16} />
-                        <input
-                          aria-label="Search tickets"
-                          placeholder="Search tickets"
-                          value={query}
-                          onChange={(e) => setQuery(e.target.value)}
-                        />
-                      </label>
-                      <select
-                        aria-label="Filter by status"
-                        value={filter}
-                        onChange={(e) => setFilter(e.target.value)}
-                      >
-                        <option value="">All statuses</option>
-                        {Object.entries(states).map(([k, v]) => (
-                          <option value={k} key={k}>
-                            {v}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
+                  ) : null}
                 </div>
+                {!isOverview && (
+                  <QueueFilters
+                    scope={profile.user_id + ":" + org.org_id}
+                    filter={filter}
+                    change={setFilter}
+                  />
+                )}
                 {filtered.length === 0 ? (
                   <div className="empty">
                     <Inbox size={29} />
