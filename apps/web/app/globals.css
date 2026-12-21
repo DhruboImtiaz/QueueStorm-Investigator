@@ -1,4 +1,11 @@
 :root {
+  /* Original 15px scale (L). Smaller captions retain a readable floor. */
+  --scale: 1;
+  --caption: max(11px, calc(12px * var(--scale)));
+  --small: max(11px, calc(13px * var(--scale)));
+  --label: calc(14px * var(--scale));
+  --body: calc(15px * var(--scale));
+  --lead: calc(16px * var(--scale));
   color-scheme: light dark;
   --surface: light-dark(white, #182339);
   --border: light-dark(#cbd5e4, #465671);
@@ -20,13 +27,25 @@
   --section: clamp(16px, 2vw, 24px);
   --radius: 16px;
   font:
-    15px/1.5 Inter,
+    var(--body)/1.5 Inter,
     -apple-system,
     BlinkMacSystemFont,
     "Segoe UI",
     sans-serif;
   color: var(--ink);
   background: var(--paper);
+}
+:root[data-size="XS"] {
+  --scale: calc(12 / 15);
+}
+:root[data-size="S"] {
+  --scale: calc(13 / 15);
+}
+:root[data-size="M"] {
+  --scale: calc(14 / 15);
+}
+:root[data-size="XL"] {
+  --scale: calc(16 / 15);
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -56,13 +75,13 @@ h3 {
   text-wrap: balance;
 }
 h1 {
-  font-size: clamp(28px, 2.6vw, 36px);
+  font-size: calc(clamp(28px, 2.6vw, 36px) * var(--scale));
 }
 h2 {
-  font-size: 25px;
+  font-size: calc(25px * var(--scale));
 }
 h3 {
-  font-size: 18px;
+  font-size: calc(18px * var(--scale));
   letter-spacing: -0.02em;
 }
 p {
@@ -76,7 +95,7 @@ p:last-child {
 small {
   display: block;
   color: var(--mid);
-  font-size: 13px;
+  font-size: var(--small);
   line-height: 1.5;
 }
 svg {
@@ -87,8 +106,8 @@ select,
 input,
 textarea {
   font: inherit;
-  line-height: 20px;
-  font-size: 14px;
+  line-height: calc(20px * var(--scale));
+  font-size: var(--label);
   color: var(--ink);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -199,7 +218,7 @@ form {
 }
 label {
   gap: 7px;
-  font-size: 14px;
+  font-size: var(--label);
   font-weight: 600;
 }
 input,
@@ -284,7 +303,7 @@ header,
   color: var(--mid);
 }
 .brand {
-  font-size: 21px;
+  font-size: calc(21px * var(--scale));
   letter-spacing: -0.045em;
   gap: 9px;
   color: white;
@@ -331,14 +350,14 @@ header,
   padding: 60px 0 16%;
 }
 .story h1 {
-  font-size: clamp(38px, 4.9vw, 80px);
+  font-size: calc(clamp(38px, 4.9vw, 80px) * var(--scale));
   letter-spacing: -0.055em;
   line-height: 1.06;
   margin: 22px 0;
 }
 .story p {
   color: #c7d4ef;
-  font-size: clamp(16px, 1.33vw, 21px);
+  font-size: calc(clamp(16px, 1.33vw, 21px) * var(--scale));
   max-width: 395px;
 }
 .story > small {
@@ -348,7 +367,7 @@ header,
   border-radius: 10px;
   background: #101c39e6;
   color: #d8e0f8;
-  font-size: 13px;
+  font-size: var(--small);
 }
 em,
 .story .eyebrow {
@@ -392,7 +411,7 @@ em,
   width: min(100%, 408px);
 }
 .panel h2 {
-  font-size: clamp(29px, 2.6vw, 38px);
+  font-size: calc(clamp(29px, 2.6vw, 38px) * var(--scale));
   margin-top: 15px;
   letter-spacing: -0.055em;
 }
@@ -401,16 +420,16 @@ em,
   gap: 20px;
 }
 .panel input {
-  font-size: 16px;
+  font-size: var(--lead);
 }
 .panel .wide {
   width: 100%;
   margin-top: 4px;
-  font-size: 15px;
+  font-size: var(--body);
 }
 .switch {
   text-align: center;
-  font-size: 14px;
+  font-size: var(--label);
 }
 
 /* Workspace navigation */
@@ -487,7 +506,7 @@ em,
   border-top: 1px solid #ffffff24;
   padding-top: 16px;
   gap: 9px;
-  font-size: 14px;
+  font-size: var(--label);
 }
 .identity > div,
 .person > b,
@@ -507,7 +526,7 @@ em,
   color: light-dark(#2845aa, #d9e3ff);
   display: grid;
   place-items: center;
-  font-size: 14px;
+  font-size: var(--label);
   font-weight: 650;
   flex: none;
 }
@@ -543,7 +562,7 @@ header {
   border-bottom: 1px solid var(--edge);
 }
 .crumb {
-  font-size: 14px;
+  font-size: var(--label);
   color: var(--mid);
   min-width: 0;
   gap: 10px;
@@ -605,7 +624,7 @@ header {
   font-weight: 550;
 }
 .stats strong {
-  font-size: 30px;
+  font-size: calc(30px * var(--scale));
   line-height: 1.1;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
@@ -700,9 +719,9 @@ header {
   );
   color: light-dark(var(--tone), color-mix(in srgb, var(--dot) 40%, white));
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--small);
   width: fit-content;
-  line-height: 18px;
+  line-height: calc(18px * var(--scale));
 }
 .ticket {
   width: 100%;
@@ -732,7 +751,7 @@ header {
   gap: 3px;
 }
 .ticket-info > b {
-  font-size: 16px;
+  font-size: var(--lead);
 }
 .ticket-info > :is(b, span),
 .assignee {
@@ -746,7 +765,7 @@ header {
   color: var(--mid);
 }
 .ticket-info > small:first-child {
-  font-size: 12px;
+  font-size: var(--caption);
   letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
 }
@@ -777,7 +796,7 @@ header {
   padding: 16px 0;
   border-top: 1px solid var(--edge);
   flex-wrap: wrap;
-  font-size: 14px;
+  font-size: var(--label);
 }
 .person b {
   font-weight: 600;
@@ -796,7 +815,7 @@ header {
 }
 .settings form p {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--label);
 }
 dialog {
   background: var(--surface);
@@ -851,7 +870,7 @@ dialog input[readonly] {
   flex-wrap: wrap;
   gap: 6px 15px;
   margin-top: 18px;
-  font-size: 14px;
+  font-size: var(--label);
   align-items: center;
 }
 .payment-filters {
@@ -863,7 +882,7 @@ dialog input[readonly] {
   cursor: pointer;
   padding: 16px 0;
   list-style: none;
-  font-size: 14px;
+  font-size: var(--label);
 }
 .ledger summary::-webkit-details-marker {
   display: none;
@@ -886,11 +905,11 @@ dialog input[readonly] {
 }
 .ledger dt {
   color: var(--mid);
-  font-size: 12px;
+  font-size: var(--caption);
 }
 .ledger dd {
   margin: 3px 0 0;
-  font-size: 14px;
+  font-size: var(--label);
 }
 .money {
   text-align: right;
@@ -929,7 +948,7 @@ dialog input[readonly] {
   }
 }
 .csv {
-  font-size: 14px;
+  font-size: var(--label);
   overflow-wrap: anywhere;
 }
 .csv fieldset {
@@ -1006,7 +1025,7 @@ dialog input[readonly] {
   min-width: 110px;
 }
 .csv th {
-  font-size: 12px;
+  font-size: var(--caption);
   color: var(--mid);
 }
 .csv td:last-child,
@@ -1034,7 +1053,7 @@ dialog.case-window > .row:first-child {
   flex-wrap: wrap;
   align-items: center;
   padding: 12px 0;
-  font-size: 14px;
+  font-size: var(--label);
   text-transform: capitalize;
 }
 .case-strip button {
@@ -1060,12 +1079,12 @@ dialog.case-window > .row:first-child {
 .case-columns h4,
 .customer-portal h4 {
   margin: 22px 0 8px;
-  font-size: 15px;
+  font-size: var(--body);
 }
 .case-columns p,
 .customer-portal p {
   white-space: pre-wrap;
-  font-size: 14px;
+  font-size: var(--label);
   overflow-wrap: anywhere;
 }
 .case-columns .link {
@@ -1077,7 +1096,7 @@ dialog.case-window > .row:first-child {
   cursor: pointer;
   padding: 8px 0;
   font-weight: 570;
-  font-size: 14px;
+  font-size: var(--label);
 }
 .case-scroll {
   max-height: 330px;
@@ -1103,7 +1122,7 @@ dialog.case-window > .row:first-child {
   border-left: 2px solid light-dark(#c4cffb, #516bac);
   padding-left: 12px;
   margin: 14px 0;
-  font-size: 14px;
+  font-size: var(--label);
 }
 .record b {
   text-transform: capitalize;
@@ -1116,7 +1135,7 @@ dialog.case-window > .row:first-child {
   width: 100%;
 }
 .case-form input[type="file"] {
-  font-size: 13px;
+  font-size: var(--small);
 }
 .portal-access {
   grid-column: 1/-1;
@@ -1206,7 +1225,7 @@ dialog.case-window > .row:first-child {
     grid-row: 2;
     align-self: start;
     padding-left: 10px;
-    font-size: 13px;
+    font-size: var(--small);
   }
   .ticket > svg {
     grid-column: 3;
@@ -1283,18 +1302,18 @@ dialog.case-window > .row:first-child {
   }
   .crumb {
     gap: 6px;
-    font-size: 13px;
+    font-size: var(--small);
   }
   .content > .row {
     align-items: flex-start;
   }
   .content > .row p {
-    font-size: 14px;
+    font-size: var(--label);
   }
   input,
   select,
   textarea {
-    font-size: 16px;
+    font-size: var(--lead);
   }
   .stats,
   .settings {
@@ -1344,12 +1363,12 @@ dialog.case-window > .row:first-child {
     padding: 12px;
   }
   .stats strong {
-    font-size: 25px;
+    font-size: calc(25px * var(--scale));
   }
   .stats button span {
-    font-size: 13px;
+    font-size: var(--small);
     gap: 6px;
-    line-height: 17px;
+    line-height: calc(17px * var(--scale));
     align-items: flex-start;
   }
   .stats i {
@@ -1379,7 +1398,7 @@ dialog.case-window > .row:first-child {
   }
   .ticket .badge {
     grid-column: 1;
-    font-size: 12px;
+    font-size: var(--caption);
   }
   .assignee {
     grid-column: 2;
@@ -1408,7 +1427,7 @@ dialog.case-window > .row:first-child {
     padding-inline: 10px;
   }
   dialog h2 {
-    font-size: 21px;
+    font-size: calc(21px * var(--scale));
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -1438,7 +1457,7 @@ dialog.case-window > .row:first-child {
   gap: 10px;
 }
 .story-top > button {
-  background: #ffffff10;
+  background: #172848;
   color: white;
   border-color: #ffffff35;
 }
@@ -1450,6 +1469,9 @@ dialog.case-window > .row:first-child {
   margin: 0 0 10px;
   padding: 0;
   min-width: 0;
+}
+.appearance small + fieldset {
+  margin-top: 22px;
 }
 .appearance legend {
   font-weight: 600;
@@ -1494,7 +1516,7 @@ dialog.case-window > .row:first-child {
 }
 kbd {
   font: inherit;
-  font-size: 12px;
+  font-size: var(--caption);
   line-height: 1.4;
   color: var(--mid);
   background: var(--paper);
@@ -1588,7 +1610,7 @@ kbd {
   min-height: 34px;
   padding: 6px 10px;
   border: 0;
-  font-size: 13px;
+  font-size: var(--small);
   overflow-wrap: anywhere;
 }
 .saved-views button[aria-label] {
@@ -1629,7 +1651,7 @@ kbd {
   gap: 10px;
 }
 .analytics select {
-  font-size: 13px;
+  font-size: var(--small);
   min-height: 34px;
   padding-block: 6px;
 }
@@ -1655,7 +1677,7 @@ kbd {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--small);
   color: var(--mid);
 }
 .legend {
@@ -1697,19 +1719,19 @@ kbd {
   bottom: 100%;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 12px;
+  font-size: var(--caption);
   color: var(--ink);
 }
 .trend small {
-  font-size: 12px;
+  font-size: var(--caption);
   margin-top: 5px;
 }
 .analytics p {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--label);
 }
 .analytics strong {
-  font-size: 28px;
+  font-size: calc(28px * var(--scale));
   color: var(--ink);
   letter-spacing: -0.04em;
   margin-right: 4px;
@@ -1800,7 +1822,7 @@ kbd {
   margin-right: auto;
 }
 .toolbar select {
-  font-size: 13px;
+  font-size: var(--small);
   padding-block: 6px;
   min-height: 36px;
 }
@@ -1815,7 +1837,7 @@ kbd {
   display: none;
 }
 .compact-rows .ticket-info > b {
-  font-size: 14px;
+  font-size: var(--label);
 }
 .compact-rows .routing {
   margin: 0;

@@ -17,6 +17,7 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{
             __html: `try {
           const root = document.documentElement.dataset;
+          root.size = localStorage.getItem("qs-size") || "L";
           root.theme = localStorage.getItem("qs-theme") || "system";
         } catch {}`,
           }}

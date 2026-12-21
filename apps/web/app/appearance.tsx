@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Contrast, Monitor, Sun, Moon } from "lucide-react";
 import Dialog from "./dialog";
 
+const sizes = ["XS", "S", "M", "L", "XL"] as const;
 const themes = [
   ["system", "System", Monitor],
   ["light", "Light", Sun],
@@ -20,6 +21,7 @@ function save(key: string, value: string) {
 
 export default function Appearance() {
   const [open, setOpen] = useState(false);
+  const [size, setSize] = useState("L");
   const [theme, setTheme] = useState("system");
   return (
     <>
@@ -29,6 +31,7 @@ export default function Appearance() {
         title="Appearance"
         aria-haspopup="dialog"
         onClick={() => {
+          setSize(document.documentElement.dataset.size || "L");
           setTheme(document.documentElement.dataset.theme || "system");
           setOpen(true);
         }}
@@ -60,6 +63,27 @@ export default function Appearance() {
             </div>
           </fieldset>
           <small>System follows your device’s color settings.</small>
+          <fieldset>
+            <legend>Font size</legend>
+            <div className="segments">
+              {sizes.map((value) => (
+                <button
+                  key={value}
+                  aria-pressed={size === value}
+                  onClick={() => {
+                    save("size", value);
+                    setSize(value);
+                  }}
+                >
+                  {value}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <small>
+            L is the original size. Changes apply across QueueStorm on this
+            browser.
+          </small>
         </Dialog>
       )}
     </>
