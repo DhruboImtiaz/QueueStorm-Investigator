@@ -1794,3 +1794,47 @@ kbd {
     }
   }
 }
+
+/* Queue density */
+.toolbar h3 {
+  margin-right: auto;
+}
+.toolbar select {
+  font-size: 13px;
+  padding-block: 6px;
+  min-height: 36px;
+}
+.compact-rows .ticket {
+  padding-block: 9px;
+  row-gap: 4px;
+}
+.compact-rows .ticket-info {
+  gap: 1px;
+}
+.compact-rows .ticket-info > span {
+  display: none;
+}
+.compact-rows .ticket-info > b {
+  font-size: 14px;
+}
+.compact-rows .routing {
+  margin: 0;
+}
+@media (min-width: 1121px) {
+  .compact-rows .ticket-info {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: center;
+  }
+  .compact-rows .routing {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 520px) {
+  .toolbar h3 {
+    flex-basis: 100%;
+  }
+  .toolbar select {
+    min-height: 42px;
+  }
+}

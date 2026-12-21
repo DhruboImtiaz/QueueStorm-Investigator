@@ -76,12 +76,14 @@ export default function Workspace({
   logout,
   portal,
 }: Props) {
+  const [compactRows, setCompactRows] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const ticketRequest = useRef(0);
   const drawer = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     try {
+      setCompactRows(localStorage.getItem("qs-density") === "compact");
       setCollapsed(localStorage.getItem("qs-sidebar-collapsed") === "true");
     } catch {
       // The preference is optional when browser storage is blocked.
@@ -497,9 +499,25 @@ export default function Workspace({
               {isOverview && tickets.length > 0 && (
                 <Analytics tickets={tickets} />
               )}
-              <section className="card">
+              <section className={compactRows ? "card compact-rows" : "card"}>
                 <div className="row toolbar">
                   <h3>{isOverview ? "Recent tickets" : "Ticket queue"}</h3>
+                  <select
+                    aria-label="Ticket density"
+                    title="Ticket density"
+                    value={compactRows ? "compact" : "comfortable"}
+                    onChange={(e) => {
+                      setCompactRows(e.target.value === "compact");
+                      try {
+                        localStorage.setItem("qs-density", e.target.value);
+                      } catch {
+                        /* Session only. */
+                      }
+                    }}
+                  >
+                    <option value="comfortable">Comfortable</option>
+                    <option value="compact">Compact</option>
+                  </select>
                   {isOverview ? (
                     <button className="link" onClick={() => go("Tickets")}>
                       View all <ArrowRight size={14} />
