@@ -14,6 +14,7 @@ Use synthetic data in the demo. To try an investigation, create a workspace, ope
 flowchart TD
     Browser["Staff or customer"] -->|Sign in| Auth["Supabase Auth"]
     Browser -->|Dashboard or portal| Web["Netlify · Next.js"]
+    Web -->|Display preferences and saved filters| Local[("Browser storage")]
     Web -->|Access token and /v1| API["Render · FastAPI"]
     API -->|Verify user| Auth
     API -->|Check workspace and role| Payments["Explorer, CSV imports and simulator"]
@@ -31,6 +32,7 @@ flowchart TD
     Payments -->|Simulate ticket intake| Engine
     Portal -->|Own submissions and replies| Cases
     Engine -->|Evidence and decisions| Cases
+    Cases -->|Approval times for visible tickets| Engine
     Payments -->|Read| Verified
     Payments -->|Preview then commit| Imported
     Payments -->|Generate| Demo
@@ -45,6 +47,7 @@ flowchart TD
 - **Payments.** Owners and managers search stored payments, preview one customer's BDT export or generate demo cases. Confirmation revalidates a CSV and saves the batch and new payments together. The API discards the raw file. Simulations store expected matches separately from the evidence used for investigation.
 - **Investigation.** A linked account takes precedence. Otherwise the matcher uses that customer's imported or simulated records in the workspace. It ranks candidates and saves a result snapshot and reason codes. CSV evidence always requires human review. The standalone API uses only linked account transactions.
 - **Case workspace.** New tickets run an investigation automatically. Staff see the customer, previous visible cases, payment timeline, evidence, routing, confidence breakdown and resolution deadline. Agents work on their assignments. An owner or manager reviews the proposal. Decisions record who acted, the reason and the previous state. Approval moves no money.
+- **Dashboard and navigation.** The API returns approval timestamps for up to 100 recent tickets visible to the user. The dashboard groups openings and approvals by local date and calculates SLA health from active deadlines. Quick search uses the same visible queue and role-based navigation. The browser stores display preferences and scopes saved ticket filters to the account and workspace. See [workspace controls](docs/workspaces.md#workspace-controls).
 - **Customer portal.** An owner grants access for a confirmed email and a workspace customer. The requester can submit a complaint with a reference, attach documents, reply, track progress and reopen an unresolved case. The API keeps internal notes and review reasons private. See the [case walkthrough](docs/cases.md#follow-one-complaint).
 
 | Completed phase | Implementation |
@@ -52,7 +55,7 @@ flowchart TD
 | 0 · Investigation API | Account-linked matching, stored results and investigation history |
 | 1 · Workspaces | Sign-in, invitations, organization isolation, assignments, notes and review |
 | 2 · Payments | Transaction search, CSV mapping and validation, duplicate checks, import history, payment simulation and evidence source labels |
-| 3 · Investigation and resolution | Automatic triage, case workspace, deadlines, private evidence, approval history and customer portal on `phase-3` |
+| 3 · Investigation and resolution | Automatic triage, case workspace, deadlines, private evidence, approval history, queue analytics and customer portal on `phase-3` |
 
 **Deployment.** The hosted dashboard and API track `main`. The Phase 2 service uses Alembic revision `005`. The Phase 3 launcher migrates a separate SQLite database to `006`. Apply `006` on the target database before rolling out the new API. See the [deployment checks](docs/hosting.md#4-test-before-sharing), [matching rules](docs/architecture.md), [Supabase setup](docs/architecture.md#supabase-setup) and [workspace permissions](docs/workspaces.md).
 
