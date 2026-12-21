@@ -11,7 +11,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <head>
+      <body>
         {/* Apply saved display preferences before the first paint. */}
         <script
           dangerouslySetInnerHTML={{
@@ -22,8 +22,8 @@ export default function RootLayout({
         } catch {}`,
           }}
         />
-      </head>
-      <body>{children}</body>
+        {children}
+      </body>
     </html>
   );
 }
