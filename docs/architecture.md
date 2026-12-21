@@ -25,7 +25,7 @@ New workspace, simulator and [customer portal](cases.md) submissions run the inv
 
 ## Supabase setup
 
-Use a dedicated project. Apply Alembic through revision `006` for Phase 3 as an administrator with permission to create roles. Keep the admin connection out of the running application. Revision 002 creates a PostgreSQL login named `qs_runtime` with no password. Set its password privately in an administrative psql session using `\password qs_runtime`. Never commit a database password or paste it into a chat.
+Use a dedicated project. Apply Alembic through revision `007` for Phase 4 as an administrator with permission to create roles. Keep the admin connection out of the running application. Revision 002 creates a PostgreSQL login named `qs_runtime` with no password. Set its password privately in an administrative psql session using `\password qs_runtime`. Never commit a database password or paste it into a chat.
 
 Set `ENV=production`, `DATABASE_URL`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` using the example file. Use the restricted role over TLS. Do not use the postgres owner or a Supabase service key. For the session pooler, use the host in the project's Connect panel and the username `qs_runtime.PROJECT_REF`.
 
@@ -40,6 +40,6 @@ The client signs in with Supabase Auth and passes its access token to FastAPI as
 
 ## Access boundaries
 
-The backend sets `qs.user_id` only for the current transaction after verification. For workspace requests it also sets the verified email and, on scoped routes, the organization. PostgreSQL restricts standalone investigations to the linked account and workspace actions to the permitted organization, role and assignments. The runtime role cannot read token hashes, edit source transactions or modify previous investigations. Orders have no direct runtime access. Supabase Data API roles receive no grants on these tables. Keep the runtime password server-side because the server is trusted to set the session identity.
+The backend sets `qs.user_id` only for the current transaction after verification. For workspace requests it also sets the verified email and, on scoped routes, the organization. PostgreSQL restricts standalone investigations to the linked account and workspace actions to the permitted organization, role and assignments. The runtime role cannot read token hashes, edit source transactions or modify previous investigations. The runtime cannot query the original account order tables. [Reconciliation](reconciliation.md) uses separate workspace exports and manager-only reports. Its worker binds the uploader identity and checks current membership before reading pending inputs. Supabase Data API roles receive no grants on these tables. Keep the runtime password server-side because the server is trusted to set the session identity.
 
 The CI container test runs `tests/policies.sql` and `tests/workspace_policies.sql` in a rolled-back transaction. It checks missing identity, permitted access, cross-account denial and immutability. The local SQLite demo only exercises the development path. Large histories, data retention, score calibration and support for multiple currencies remain future work.
