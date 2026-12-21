@@ -1,4 +1,5 @@
 "use client";
+import Skeleton from "./skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, CheckCircle2, LogOut, ShieldCheck } from "lucide-react";
 import { api, ApiError, supabase, type Profile, type Org } from "./api";
@@ -185,7 +186,13 @@ export default function Home() {
     userId === undefined ||
     (userId && (!profile || profile.user_id !== userId) && !error)
   )
-    return <main className="loading">Opening QueueStorm…</main>;
+    return (
+      <main className="loading">
+        <div className="card">
+          <Skeleton label="Opening QueueStorm" rows={2} />
+        </div>
+      </main>
+    );
   if (userId && profile?.user_id === userId && portal && !pending)
     return (
       <Portal

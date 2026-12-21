@@ -1,4 +1,5 @@
 "use client";
+import Skeleton from "./skeleton";
 import { useEffect, useState, useRef, type FormEvent } from "react";
 import {
   MessagesSquare,
@@ -77,6 +78,7 @@ export default function Workspace({
 }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const ticketRequest = useRef(0);
   const drawer = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     try {
@@ -185,6 +187,7 @@ export default function Workspace({
   }
   function close() {
     if (!busy) {
+      ticketRequest.current++;
       setModal("");
       setDetail(null);
       setShare("");
@@ -224,11 +227,21 @@ export default function Workspace({
   ) : notice ? (
     <p role="status">{notice}</p>
   ) : null;
-  function openTicket(id: string) {
-    return action(async () => {
-      setDetail(await api<Detail>(root + "/tickets/" + id));
+  async function openTicket(id: string) {
+    const request = ++ticketRequest.current;
+    setError("");
+    setNotice("");
+    setModal("loading");
+    try {
+      const data = await api<Detail>(root + "/tickets/" + id);
+      if (request !== ticketRequest.current) return;
+      setDetail(data);
       setModal("view");
-    });
+    } catch (error) {
+      if (request !== ticketRequest.current) return;
+      setModal("");
+      handleFailure(error);
+    }
   }
   const pages = nav.filter(([name]) => name !== "Payments" || manage);
   const commands: Command[] = pages.map(([name, icon]) => ({
@@ -442,7 +455,9 @@ export default function Workspace({
           </div>
           {!modal && feedback}
           {loadState === "loading" ? (
-            <p role="status">Loading workspace…</p>
+            <div className="card">
+              <Skeleton label="Loading workspace" summary={isOverview} />
+            </div>
           ) : loadState === "failed" ? (
             <section className="card">
               <h3>Workspace data unavailable</h3>
@@ -690,12 +705,14 @@ export default function Workspace({
       </section>
       {modal && (
         <Dialog
-          title={title}
+          title={modal === "loading" ? "Ticket" : title}
           close={close}
           className={modal === "view" ? "case-window" : undefined}
         >
           {feedback}
-          {modal === "New ticket" ? (
+          {modal === "loading" ? (
+            <Skeleton label="Loading ticket" />
+          ) : modal === "New ticket" ? (
             <form
               onSubmit={form(async (body) => {
                 const created = await api<{ ticket_id: string }>(

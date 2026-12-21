@@ -1,4 +1,5 @@
 "use client";
+import Skeleton from "./skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { ChevronDown, FlaskConical, Search } from "lucide-react";
 import Imports from "./imports";
@@ -62,7 +63,7 @@ export default function Payments({
   const [customer, setCustomer] = useState("");
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState<Page | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
     let valid = true;
     setPage(null);
@@ -238,7 +239,7 @@ export default function Payments({
           </select>
         </div>
         {loading ? (
-          <p role="status">Loading payments…</p>
+          <Skeleton label="Loading payments" />
         ) : (
           page &&
           (!page.items.length ? (

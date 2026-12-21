@@ -1742,3 +1742,55 @@ kbd {
     font-size: 11px;
   }
 }
+
+/* Loading states */
+.loading .card {
+  width: min(90%, 420px);
+}
+.skeleton-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.skeleton-summary i {
+  height: 75px;
+}
+.skeleton-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20%;
+  gap: 9px 20px;
+  align-items: center;
+  padding: 18px 0;
+}
+.skeleton-row + .skeleton-row {
+  border-top: 1px solid var(--edge);
+}
+.skeleton i {
+  border-radius: 8px;
+  background: var(--edge);
+}
+.skeleton-row i {
+  height: 14px;
+}
+.skeleton-row i:first-child {
+  width: 55%;
+}
+.skeleton-row i:nth-child(2) {
+  grid-column: 1;
+}
+.skeleton-row i:last-child {
+  grid-area: 1/2/3/3;
+  height: 26px;
+  border-radius: 20px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton i {
+    animation: pulse 1.3s ease-in-out infinite alternate;
+  }
+  @keyframes pulse {
+    to {
+      opacity: 0.4;
+    }
+  }
+}

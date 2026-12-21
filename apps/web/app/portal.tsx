@@ -1,3 +1,4 @@
+import Skeleton from "./skeleton";
 import { useEffect, useState } from "react";
 import { api, states, type Customer, type Ticket } from "./api";
 import { Upload, type Action } from "./evidence";
@@ -149,15 +150,16 @@ export default function Portal({
   async function select(id: string) {
     setCurrent(null);
     setItems([]);
+    setReady(false);
     setActive(id);
     if (id) setItems(await api<Complaint[]>("/portal/" + id + "/tickets"));
+    setReady(true);
   }
   useEffect(() => {
     void action(async () => {
       const data = await api<Shop[]>("/portal");
       setShops(data);
       await select(data[0]?.access_id || "");
-      setReady(true);
     });
   }, []);
   async function refresh(url = path) {
@@ -198,14 +200,18 @@ export default function Portal({
             {error}
           </div>
         )}
-        {!ready && !error && <p>Opening your portal…</p>}
+        {!ready && !error && (
+          <div className="card">
+            <Skeleton label="Opening your portal" />
+          </div>
+        )}
         {ready && !active && !error && (
           <p>
             Ask the workspace owner to grant access to your confirmed sign-in
             email.
           </p>
         )}
-        {active && (
+        {ready && active && (
           <div className="portal-grid">
             <section className="card">
               <div className="row">
