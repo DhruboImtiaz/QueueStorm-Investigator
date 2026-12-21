@@ -34,6 +34,7 @@ export type Ticket = {
   created_at: number;
   resolution: string | null;
 };
+export type QueueTicket = Ticket & { resolution_times: number[] };
 export type Detail = Ticket & {
   linked: boolean;
   previous: Ticket[];

@@ -363,7 +363,26 @@ def ticket(user, org, tid):
 
 @router.get("/organizations/{org}/tickets")
 def tickets(org: str, user: User):
-    return visible(user, org)
+    rows = visible(user, org)
+    if not rows:
+        return rows
+    # Count every approval, including earlier cycles of a reopened ticket. Only
+    # read timestamps for the visible page, never reasons or other agents' cases.
+    by_id = {row["ticket_id"]: row for row in rows}
+    for row in rows:
+        row["resolution_times"] = []
+    params = {f"id{i}": tid for i, tid in enumerate(by_id)}
+    slots = ",".join(f":{key}" for key in params)
+    approvals = user.all(
+        f"""SELECT ticket_id,created_at FROM qs_case_events
+        WHERE org_id=:org AND action='approved' AND ticket_id IN ({slots})
+        ORDER BY created_at""",
+        org=org,
+        **params,
+    )
+    for approval in approvals:
+        by_id[approval["ticket_id"]]["resolution_times"].append(approval["created_at"])
+    return rows
 
 
 @router.get("/organizations/{org}/customers")

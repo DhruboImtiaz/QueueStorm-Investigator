@@ -59,6 +59,10 @@ def test_assignment_and_stale_approval(api):
         "First proposal",
     ]
     assert t["events"][0]["actor"] == "alice" and t["events"][0]["previous_state"] == "review"
+    for viewer in ("alice", "agent"):
+        row = call(viewer, "GET", a + "/tickets")[0]
+        assert row["resolution_times"] == [t["events"][0]["created_at"]]
+        assert "events" not in row
     step(call, path, "close", 7)
     step(call, path, "reopen", 8, status=409)
     assert call("alice", "GET", path)["status"] == "closed"
@@ -106,6 +110,10 @@ def test_portal_lifecycle_and_visibility(api):
     )
     reopened = call("alice", "GET", path)
     assert reopened["status"] == "reopened" and not reopened["resolution"] and reopened["due_at"]
+    assert call("agent", "GET", a + "/tickets") == []
+    assert "resolution_times" not in resolved
+    rows = call("alice", "GET", a + "/tickets")
+    assert len(next(r for r in rows if r["ticket_id"] == tid)["resolution_times"]) == 1
     call("agent", "GET", path, status=404)
     call("alice", "DELETE", a + portal.removesuffix("/tickets"))
     call("buyer", "GET", customer, status=404)

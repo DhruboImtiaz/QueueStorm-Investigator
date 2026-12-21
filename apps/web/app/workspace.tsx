@@ -29,12 +29,13 @@ import {
   type Org,
   type Profile,
   type Team,
-  type Ticket,
+  type QueueTicket,
 } from "./api";
 import QueueFilters from "./queue-filters";
 import { blank, matches } from "./filters";
 import CommandPalette, { type Command } from "./command-palette";
 import Dialog from "./dialog";
+import Analytics from "./analytics";
 import Appearance from "./appearance";
 import Brand from "./brand";
 import Payments from "./payments";
@@ -108,7 +109,7 @@ export default function Workspace({
     [loadState, setLoadState] = useState<"loading" | "ready" | "failed">(
       "loading",
     );
-  const [tickets, setTickets] = useState<Ticket[]>([]),
+  const [tickets, setTickets] = useState<QueueTicket[]>([]),
     [team, setTeam] = useState<Team>({ members: [], invitations: [] }),
     [customers, setCustomers] = useState<Customer[]>([]);
   const [filter, setFilter] = useState(blank),
@@ -128,7 +129,7 @@ export default function Workspace({
   const activeTicket = "/tickets/" + detail?.ticket_id;
   async function load() {
     const [queue, people, clients] = await Promise.all([
-      api<Ticket[]>(root + "/tickets"),
+      api<QueueTicket[]>(root + "/tickets"),
       api<Team>(root + "/team"),
       manage ? api<Customer[]>(root + "/customers") : Promise.resolve([]),
     ]);
@@ -477,6 +478,9 @@ export default function Workspace({
                     </button>
                   ))}
                 </div>
+              )}
+              {isOverview && tickets.length > 0 && (
+                <Analytics tickets={tickets} />
               )}
               <section className="card">
                 <div className="row toolbar">

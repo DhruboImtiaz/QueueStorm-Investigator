@@ -1613,3 +1613,132 @@ kbd {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Queue analytics */
+.analytics {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(235px, 1fr);
+  gap: var(--section);
+  font-variant-numeric: tabular-nums;
+}
+.analytics > div + div {
+  border-left: 1px solid var(--edge);
+  padding-left: var(--section);
+  display: grid;
+  align-content: space-between;
+  gap: 10px;
+}
+.analytics select {
+  font-size: 13px;
+  min-height: 34px;
+  padding-block: 6px;
+}
+.analytics :is(.opened, .resolved, .later, .soon, .overdue) {
+  background: var(--bar);
+}
+.analytics .opened {
+  --bar: light-dark(#5571df, #91aaff);
+}
+.analytics .resolved,
+.analytics .later {
+  --bar: light-dark(#159574, #53cda6);
+}
+.analytics .soon {
+  --bar: #e69b35;
+}
+.analytics .overdue {
+  --bar: light-dark(#db3652, #ff849c);
+}
+.legend,
+.legend span,
+.sla-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--mid);
+}
+.legend {
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 8px 0 0;
+}
+.analytics b {
+  color: var(--ink);
+}
+.analytics i {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.trend {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 26px 0 10px;
+  text-align: center;
+}
+.bars {
+  height: 76px;
+  display: flex;
+  gap: 4px;
+  align-items: end;
+  justify-content: center;
+  border-bottom: 1px solid var(--edge);
+  background: linear-gradient(var(--edge) 1px, transparent 1px) 0 0/100% 50%;
+}
+.bars > div {
+  width: min(15px, 36%);
+  border-radius: 4px 4px 0 0;
+  position: relative;
+}
+.bars span {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  color: var(--ink);
+}
+.trend small {
+  font-size: 12px;
+  margin-top: 5px;
+}
+.analytics p {
+  margin: 0;
+  font-size: 14px;
+}
+.analytics strong {
+  font-size: 28px;
+  color: var(--ink);
+  letter-spacing: -0.04em;
+  margin-right: 4px;
+}
+.sla-track {
+  display: flex;
+  height: 10px;
+  overflow: hidden;
+  background: var(--edge);
+  border-radius: 10px;
+}
+.sla-item b {
+  margin-left: auto;
+}
+@media (max-width: 1100px) {
+  .analytics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .analytics > div + div {
+    border-left: 0;
+    border-top: 1px solid var(--edge);
+    padding: var(--section) 0 0;
+  }
+}
+@media (max-width: 460px) {
+  .bars span {
+    font-size: 10px;
+  }
+  .trend small {
+    font-size: 11px;
+  }
+}
