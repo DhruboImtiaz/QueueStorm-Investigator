@@ -1,0 +1,8 @@
+transaction_id,amount,status
+TX-401,1250.00,settled
+TX-402,850.00,settled
+TX-403,850.00,settled
+TX-405,1200.00,settled
+TX-406,550.00,settled
+TX-407,650.00,settled
+TX-408,500.00,pending

@@ -144,4 +144,24 @@ def test_restricted_payment_workflow(monkeypatch):
         call("bob", "GET", case, status=404)
         call("alice", "DELETE", root + "/portal/" + aid)
         call("buyer", "GET", case, status=404)
+        folder = Path(__file__).resolve().parents[1] / "apps/web/public"
+        files = {
+            k: (folder / f"reconcile-{k}.csv").read_text()
+            for k in ("orders", "payments", "settlements")
+        }
+        runs = root + "/reconciliations"
+        rid = call("alice", "POST", runs, dict(title="Daily", **files), 202)["run_id"]
+        run = runs + "/" + rid
+        assert call("alice", "GET", run)["report"]["clean"] == 2
+        call("agent", "GET", run, status=403)
+        call("bob", "GET", other + "/reconciliations/" + rid, status=404)
+        note = {"note": "Check invoice", "create_ticket": True}
+        decision = call("alice", "POST", run + "/reviews/2", note, 201)
+        assert decision["ticket_id"]
+        assert call("alice", "GET", run)["report"]["rows"][1]["review"] == decision
+        with restricted() as execute:
+            execute("SELECT set_config('qs.user_id',:id,true)", {"id": ids["agent"]})
+            execute("SELECT set_config('qs.org_id',:id,true)", {"id": root.split("/")[-1]})
+            assert not execute("SELECT * FROM qs_reconciliations").all()
+            assert not execute("SELECT * FROM qs_reconciliation_reviews").all()
         conn.rollback()
