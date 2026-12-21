@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
 
-const { chromium } = createRequire(import.meta.url)("playwright-core");
+import { dirname, join } from "node:path";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright-core");
 const browser = await chromium.launch({ channel: "chrome" });
 const page = await browser.newPage({ viewport: { width: 1280, height: 840 } });
 page.setDefaultTimeout(12000);
@@ -19,6 +22,17 @@ async function checkLayout(width) {
   assert.deepEqual(overflow, [], "Overflow at " + width + "px: " + overflow.join(", "));
 }
 try {
+  const readme = await readFile("../../README.md", "utf8");
+  const diagram = readme.split("```mermaid")[1].split("```")[0].trim();
+  const docs = await browser.newPage();
+  await docs.addScriptTag({ path: join(dirname(require.resolve("mermaid")), "mermaid.min.js") });
+  const svg = await docs.evaluate(async source => {
+    window.mermaid.initialize({ startOnLoad: false });
+    return (await window.mermaid.render("architecture", source)).svg;
+  }, diagram);
+  assert.ok(svg.includes("Reconciliation engine"));
+  await docs.close();
+  console.log("PASS: README architecture rendered");
   await page.addInitScript(() => {
     localStorage.setItem("sb-qsfixture-auth-token", JSON.stringify({
       access_token: "synthetic-test",

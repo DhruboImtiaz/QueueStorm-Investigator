@@ -48,6 +48,10 @@ jobs:
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci
+      - name: Preview formatting of new reconciliation components
+        run: |
+          node_modules/.bin/prettier --write app/reconciliation* tests/reconciliation*
+          git diff -- app/reconciliation* tests/reconciliation*
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
@@ -60,7 +64,7 @@ jobs:
       - name: Exercise reconciliation in Chrome on a disposable database
         run: |
           pip install -r ../../requirements.txt
-          npm install --prefix "$RUNNER_TEMP/browser" --no-save playwright-core@1.56.1
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save playwright-core@1.56.1 mermaid@11.12.2
           (cd ../.. && PYTHONPATH=.:apps/api python tests/browser_api.py) &
           npm start -- --hostname 127.0.0.1 &
           curl --retry 12 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:8000/openapi.json -o /dev/null

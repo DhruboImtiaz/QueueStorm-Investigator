@@ -11,6 +11,7 @@ An organization is a business workspace. A verified Supabase user can belong to 
 | View members | Yes | Yes | Yes |
 | Create or assign tickets, see the full queue, approve resolutions | Yes | Yes | No |
 | Browse payments, import CSVs, view import history or run simulations | Yes | Yes | No |
+| [Compare exports, review discrepancies and download reports](reconciliation.md) | Yes | Yes | No |
 | Investigate or comment on tickets | All | All | Assigned only |
 | Submit a resolution | As assignee | As assignee | As assignee |
 
@@ -52,7 +53,7 @@ The API checks the verified identity, organization membership and action-specifi
 
 Workspace endpoints use the `/v1` prefix. Next.js forwards `/api/v1` to FastAPI. Set `QUEUE_API_URL` to the public HTTPS API origin before building for a hosted environment. Use a Supabase project with the corresponding confirmation redirect URLs configured.
 
-For PostgreSQL, a migration administrator applies migrations through revision `006` for Phase 3. Use the restricted `qs_runtime` connection and `ENV=production` to run the API. The migration creates workspace tables and a private schema for membership checks. It adds a policy to read verified customer transactions in the current organization. It leaves existing account history intact. Take a backup before rollout. Downgrade refuses to discard populated user profiles.
+For PostgreSQL, a migration administrator applies migrations through revision `007` for Phase 4. Use the restricted `qs_runtime` connection and `ENV=production` to run the API. The migration creates workspace tables and a private schema for membership checks. It adds a policy to read verified customer transactions in the current organization. It leaves existing account history intact. Take a backup before rollout. Downgrade refuses to discard populated user profiles.
 
 Run `python -m pytest -q` for API checks with isolated identities, then `python tests/docker_check.py` for disposable PostgreSQL policy tests and the persistence check. Run `npm test`, `npm run typecheck` and `npm run build` from `apps/web`. SQLite exercises application permissions only. PostgreSQL also enforces row policies.
 
