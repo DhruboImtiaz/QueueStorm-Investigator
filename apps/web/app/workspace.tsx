@@ -816,6 +816,9 @@ export default function Workspace({
                       row.ticket_id === current.ticket_id
                         ? {
                             ...row,
+                            resolution_times: current.events
+                              .filter((e) => e.action === "approved")
+                              .map((e) => e.created_at),
                             status: current.status,
                             priority: current.priority,
                             department: current.department,
