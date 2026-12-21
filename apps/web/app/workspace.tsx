@@ -1,11 +1,5 @@
 "use client";
-import {
-  useEffect,
-  useState,
-  useRef,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useState, useRef, type FormEvent } from "react";
 import {
   MessagesSquare,
   PanelLeft,
@@ -38,6 +32,8 @@ import {
   type Team,
   type Ticket,
 } from "./api";
+import Dialog from "./dialog";
+import Appearance from "./appearance";
 import Brand from "./brand";
 import Payments from "./payments";
 import CaseDesk, { Deadline } from "./case-desk";
@@ -59,41 +55,6 @@ const nav = [
   ["Team", Users],
   ["Settings", Settings2],
 ] as const;
-function Dialog({
-  title,
-  close,
-  children,
-}: {
-  title: string;
-  close: () => void;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const el = ref.current!;
-    el.showModal();
-    return () => el.close();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      className={title.startsWith("QS-") ? "case-window" : undefined}
-      aria-label={title}
-      onCancel={(e) => {
-        e.preventDefault();
-        close();
-      }}
-    >
-      <div className="row">
-        <h2>{title}</h2>
-        <button className="icon-button" aria-label="Close" onClick={close}>
-          <X size={18} />
-        </button>
-      </div>
-      {children}
-    </dialog>
-  );
-}
 function Choices() {
   return (
     <>
@@ -401,6 +362,7 @@ export default function Workspace({
           <div className="crumb">
             <span>{org.name}</span> <ChevronRight size={14} /> <b>{tab}</b>
           </div>
+          <Appearance />
           <button
             className="icon-button"
             aria-label="Refresh"
@@ -722,7 +684,11 @@ export default function Workspace({
         </div>
       </section>
       {modal && (
-        <Dialog title={title} close={close}>
+        <Dialog
+          title={title}
+          close={close}
+          className={modal === "view" ? "case-window" : undefined}
+        >
           {feedback}
           {modal === "New ticket" ? (
             <form

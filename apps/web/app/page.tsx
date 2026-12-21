@@ -5,6 +5,7 @@ import { api, ApiError, supabase, type Profile, type Org } from "./api";
 import Workspace from "./workspace";
 import Portal from "./portal";
 
+import Appearance from "./appearance";
 import Brand from "./brand";
 function Art() {
   return (
@@ -219,7 +220,10 @@ export default function Home() {
   return (
     <main className="entry">
       <section className="story">
-        <Brand />
+        <div className="story-top">
+          <Brand />
+          <Appearance />
+        </div>
         <div>
           <div className="eyebrow">
             <i /> Payment operations

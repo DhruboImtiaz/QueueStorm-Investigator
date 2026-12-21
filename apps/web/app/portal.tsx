@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, states, type Customer, type Ticket } from "./api";
 import { Upload, type Action } from "./evidence";
+import Appearance from "./appearance";
 import Brand from "./brand";
 
 type Grant = { access_id: string; customer_id: string; email: string };
@@ -170,6 +171,7 @@ export default function Portal({
     <main className="customer-portal">
       <header>
         <Brand />
+        <Appearance />
         <button onClick={back}>Back to workspace</button>
         <button onClick={logout}>Sign out</button>
       </header>
