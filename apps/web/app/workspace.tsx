@@ -10,6 +10,7 @@ import {
   ChevronRight,
   ClipboardCopy,
   CreditCard,
+  Scale,
   Inbox,
   LayoutDashboard,
   LogOut,
@@ -40,6 +41,7 @@ import Analytics from "./analytics";
 import Appearance from "./appearance";
 import Brand from "./brand";
 import Payments from "./payments";
+import Reconciliation from "./reconciliation";
 import CaseDesk, { Deadline } from "./case-desk";
 import { PortalAccess } from "./portal";
 
@@ -56,6 +58,7 @@ const nav = [
   ["Overview", LayoutDashboard],
   ["Tickets", Inbox],
   ["Payments", CreditCard],
+  ["Reconciliation", Scale],
   ["Team", Users],
   ["Settings", Settings2],
 ] as const;
@@ -245,7 +248,7 @@ export default function Workspace({
       handleFailure(error);
     }
   }
-  const pages = nav.filter(([name]) => name !== "Payments" || manage);
+  const pages = nav.filter(([name]) => manage || (name !== "Payments" && name !== "Reconciliation"));
   const commands: Command[] = pages.map(([name, icon]) => ({
     label: name,
     hint: "Workspace",
@@ -432,9 +435,11 @@ export default function Workspace({
                     : "Review tickets assigned to you."
                   : tab === "Payments"
                     ? "Search transactions and inspect payment details."
-                    : tab === "Team"
-                      ? "Workspace members and access levels."
-                      : "Your profile and workspace preferences."}
+                    : tab === "Reconciliation"
+                      ? "Compare orders, payments and settlements across gateways."
+                      : tab === "Team"
+                        ? "Workspace members and access levels."
+                        : "Your profile and workspace preferences."}
               </p>
             </div>
             {loadState === "ready" && manage && isQueue ? (
@@ -478,6 +483,21 @@ export default function Workspace({
               reloadQueue={load}
               onError={handleFailure}
               openTicket={openTicket}
+            />
+          ) : tab === "Reconciliation" && manage ? (
+            <Reconciliation
+              key={root}
+              root={root}
+              customers={customers}
+              refresh={paymentRefresh}
+              busy={busy}
+              action={action}
+              reloadQueue={load}
+              onError={handleFailure}
+              openTicket={openTicket}
+              compact={compactRows}
+              uid={profile.user_id}
+              member={member}
             />
           ) : isQueue ? (
             <>
