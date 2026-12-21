@@ -11,6 +11,8 @@ The FastAPI application lives in `apps/api`. The root entry point preserves the 
 
 The [workspace guide](workspaces.md) covers invitation and assignment rules. Both entry points use the same matching engine. Only the development sandbox accepts ad hoc history during an investigation. CSV imports use a separate preview and confirmation flow. The API stores CSV payments in `qs_imported_payments` with an audit entry in `qs_payment_imports`. CSV evidence requires human review even when an exact reference matches.
 
+New workspace, simulator and [customer portal](cases.md) submissions run the investigation in the same transaction as ticket creation. Portal customers receive a limited ticket view. Staff can run the investigation again to record an additional snapshot.
+
 ## Matching and storage
 
 1. Resolve the account on the server using the relevant entry point above. Caller-supplied account IDs, history and user-editable metadata cannot establish identity.
@@ -23,7 +25,7 @@ The [workspace guide](workspaces.md) covers invitation and assignment rules. Bot
 
 ## Supabase setup
 
-Use a dedicated project. Apply Alembic through revision `005` as an administrator with permission to create roles. Keep the admin connection out of the running application. Revision 002 creates a PostgreSQL login named `qs_runtime` with no password. Set its password privately in an administrative psql session using `\password qs_runtime`. Never commit a database password or paste it into a chat.
+Use a dedicated project. Apply Alembic through revision `006` for Phase 3 as an administrator with permission to create roles. Keep the admin connection out of the running application. Revision 002 creates a PostgreSQL login named `qs_runtime` with no password. Set its password privately in an administrative psql session using `\password qs_runtime`. Never commit a database password or paste it into a chat.
 
 Set `ENV=production`, `DATABASE_URL`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` using the example file. Use the restricted role over TLS. Do not use the postgres owner or a Supabase service key. For the session pooler, use the host in the project's Connect panel and the username `qs_runtime.PROJECT_REF`.
 

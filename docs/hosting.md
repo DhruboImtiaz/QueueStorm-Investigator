@@ -4,7 +4,7 @@ The browser signs in with Supabase. The Next.js frontend on Netlify forwards aut
 
 ## 1. Check Supabase
 
-Test the release on an isolated database first. Back up the database and run `alembic upgrade head` as a migration administrator before starting the new API. Confirm that `public.alembic_version` reports `005`. Revision `004` adds simulations and `005` adds CSV imports. Check that the API login is `qs_runtime`, has no RLS bypass and uses the same Supabase project as Auth. See [database setup](architecture.md#supabase-setup).
+Test the release on an isolated database first. Back up the database and run `alembic upgrade head` as a migration administrator before starting the new API. Confirm that `public.alembic_version` reports `006` for Phase 3. Revision `004` adds simulations, `005` adds CSV imports and `006` adds case stages, portal access, events and files. Check that the API login is `qs_runtime`, has no RLS bypass and uses the same Supabase project as Auth. See [database setup](architecture.md#supabase-setup).
 
 ## 2. Set up the API
 
@@ -34,10 +34,10 @@ Keep database URLs, passwords and service keys out of Netlify. Set Supabase Auth
 
 ## 4. Test before sharing
 
-Check that the Netlify URL returns 401 for an unauthenticated request to `/api/v1/me`. Check that the [sample CSV](../apps/web/public/sample-payments.csv) is served at `/sample-payments.csv` and that an anonymous request to `/api/v1/organizations/test/transactions` returns 401. Then sign in, try the [sample import and simulation](payments.md) in a test workspace and repeat the [two-user test](workspaces.md#two-user-preview-check) with synthetic data. Check the two organizations, assignment, approval, removal and invitation reuse. Existing local test organizations will not appear in the hosted database.
+Check that the Netlify URL returns 401 for an unauthenticated request to `/api/v1/me`. Check that the [sample CSV](../apps/web/public/sample-payments.csv) is served at `/sample-payments.csv` and that an anonymous request to `/api/v1/organizations/test/transactions` returns 401. Then sign in, try the [sample import and simulation](payments.md) in a test workspace and repeat the [two-user test](workspaces.md#two-user-preview-check) with synthetic data. Check the two organizations, assignment, approval, removal and invitation reuse. Run the [portal and approval walkthrough](cases.md#follow-one-complaint) against a test database and verify revoked access. Existing local test organizations will not appear in the hosted database.
 
 [Render Free](https://render.com/docs/free) can sleep after 15 idle minutes. Its startup can take longer than the [Netlify proxy timeout](https://docs.netlify.com/manage/routing/redirects/rewrites-proxies/). For a demo, open the API health URL first, wait for the JSON response, then sign in. If a save times out, check the refreshed queue before resubmitting. Use an always-on API for real support traffic.
 
 ## Rollback
 
-Restore the previous frontend deployment or take the new frontend offline first. Restore the last working API image. Revisions `004` and `005` add tables and policies. They can stay in place while the previous API runs. Never downgrade a populated workspace database without an archive and a reviewed recovery plan.
+Restore the previous frontend deployment or take the new frontend offline first. Restore the last working API image. If Phase 3 has accepted writes, pause ticket changes before switching back. Phase 2 cannot interpret the new stages or record revision history. Keep revision `006` and reconcile active cases before resuming writes. Never downgrade a populated workspace database without an archive and a reviewed recovery plan.

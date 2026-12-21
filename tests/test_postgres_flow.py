@@ -21,7 +21,7 @@ from app import app
     reason="Requires the disposable Actions PostgreSQL service",
 )
 def test_restricted_payment_workflow(monkeypatch):
-    ids = {name: str(uuid4()) for name in ("alice", "agent", "bob")}
+    ids = {name: str(uuid4()) for name in ("alice", "agent", "bob", "buyer")}
     monkeypatch.setattr(
         workspaces, "verified_identity", lambda name: (ids[name], name + "@example.test")
     )
@@ -33,7 +33,7 @@ def test_restricted_payment_workflow(monkeypatch):
         @contextmanager
         def restricted():
             with conn.begin_nested():
-                for setting in ("qs.org_id", "qs.user_id", "qs.email", "qs.invite"):
+                for setting in ("qs.org_id", "qs.user_id", "qs.email", "qs.invite", "qs.portal_id"):
                     conn.execute(text("SELECT set_config(:key,'',true)"), {"key": setting})
 
                 def execute(sql, params=None):
@@ -96,5 +96,52 @@ def test_restricted_payment_workflow(monkeypatch):
         assert call("agent", "GET", path)["latest"] == match
         call("agent", "POST", path + "/comments", {"text": "Checked"}, 201)
         call("agent", "POST", path + "/submit", {"text": "Needs verification"})
-        assert call("alice", "POST", path + "/approve")["status"] == "resolved"
+        assert (
+            call("alice", "POST", path + "/approve", {"text": "Reviewed evidence", "revision": 2})[
+                "status"
+            ]
+            == "resolved"
+        )
+        aid = call(
+            "alice",
+            "POST",
+            root + "/portal",
+            {"email": "buyer@example.test", "customer_id": cid},
+            201,
+        )["access_id"]
+        portal = "/portal/" + aid + "/tickets"
+        assert call("buyer", "GET", "/portal")[0]["access_id"] == aid
+        new = call(
+            "buyer", "POST", portal, {"complaint": "Payment failed", "reference": "PAY-101"}, 201
+        )["ticket_id"]
+        case = portal + "/" + new
+        path = root + "/tickets/" + new
+        assert call("alice", "GET", path)["latest"]["relevant_transaction_id"] == "TX-101"
+        call("alice", "POST", path + "/assign", {"user_id": ids["agent"]})
+        call(
+            "agent",
+            "POST",
+            path + "/transition",
+            {"action": "request", "revision": 1, "text": "Receipt?"},
+        )
+        call("buyer", "POST", case + "/files", {"file_name": "receipt.txt", "content": "YWJj"}, 201)
+        assert call("buyer", "GET", case)["messages"][0]["reason"] == "Receipt?"
+        call(
+            "buyer",
+            "POST",
+            case + "/respond",
+            {"action": "reply", "revision": 2, "text": "Attached"},
+        )
+        call("agent", "POST", path + "/submit", {"text": "Done"})
+        call("alice", "POST", path + "/approve", {"revision": 4, "text": "Checked"})
+        call(
+            "buyer",
+            "POST",
+            case + "/respond",
+            {"action": "reopen", "revision": 5, "text": "More details"},
+        )
+        assert call("alice", "GET", path)["status"] == "reopened"
+        call("bob", "GET", case, status=404)
+        call("alice", "DELETE", root + "/portal/" + aid)
+        call("buyer", "GET", case, status=404)
         conn.rollback()

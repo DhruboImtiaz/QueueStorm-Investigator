@@ -1,4 +1,5 @@
 "use client";
+import Skeleton from "./skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { ChevronDown, FlaskConical, Search } from "lucide-react";
 import Imports from "./imports";
@@ -62,7 +63,7 @@ export default function Payments({
   const [customer, setCustomer] = useState("");
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState<Page | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
     let valid = true;
     setPage(null);
@@ -211,7 +212,8 @@ export default function Payments({
             <Search size={16} />
             <input
               aria-label="Search payments"
-              placeholder="Search reference, merchant, status or ID"
+              placeholder="Search payments"
+              title="Search by reference, merchant, status or ID"
               maxLength={100}
               value={query}
               onChange={(e) => {
@@ -237,7 +239,7 @@ export default function Payments({
           </select>
         </div>
         {loading ? (
-          <p role="status">Loading payments…</p>
+          <Skeleton label="Loading payments" />
         ) : (
           page &&
           (!page.items.length ? (

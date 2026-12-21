@@ -23,14 +23,55 @@ export type Ticket = {
   ticket_id: string;
   complaint: string;
   assignee: string | null;
-  status: "open" | "assigned" | "review" | "resolved";
+  status: keyof typeof states;
+  priority: string;
+  department: string;
+  revision: number;
+  due_at: number | null;
+  from_portal: boolean;
+  customer_id: string;
   customer: string;
   created_at: number;
   resolution: string | null;
 };
+export type QueueTicket = Ticket & { resolution_times: number[] };
 export type Detail = Ticket & {
+  linked: boolean;
+  previous: Ticket[];
+  events: {
+    actor: string;
+    display_name: string | null;
+    action: string;
+    previous_state: keyof typeof states | null;
+    next_state: keyof typeof states;
+    reason: string;
+    created_at: number;
+    revision: number;
+  }[];
+  payments: {
+    transaction_id: string;
+    order_id: string | null;
+    gateway: string | null;
+    payment_reference: string | null;
+    amount: string;
+    currency: string | null;
+    counterparty: string;
+    status: string;
+    source: string;
+    occurred_at: string;
+    settlement_status: string | null;
+    refund_status: string | null;
+  }[];
+  files: { slot: number; file_name: string; audience: string }[];
   comments: { body: string; display_name: string; created_at: number }[];
   latest: null | {
+    confidence: number;
+    confidence_points: Record<string, number>;
+    candidates: {
+      transaction_id: string;
+      score: number;
+      points: Record<string, number>;
+    }[];
     case_type: string;
     agent_summary: string;
     evidence_verdict: string;
@@ -52,9 +93,13 @@ export const roles = {
 };
 export const states = {
   open: "Open",
-  assigned: "Assigned",
-  review: "In review",
+  assigned: "Investigating",
+  awaiting_customer: "Awaiting customer",
+  escalated: "Escalated",
+  review: "Pending approval",
   resolved: "Resolved",
+  reopened: "Reopened",
+  closed: "Closed",
 };
 export class ApiError extends Error {
   constructor(

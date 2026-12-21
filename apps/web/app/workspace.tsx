@@ -1,15 +1,12 @@
 "use client";
+import Skeleton from "./skeleton";
+import { useEffect, useState, useRef, type FormEvent } from "react";
 import {
-  useEffect,
-  useState,
-  useRef,
-  type FormEvent,
-  type ReactNode,
-} from "react";
-import {
-  Activity,
+  MessagesSquare,
+  PanelLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
   ArrowRight,
-  Check,
   ChevronRight,
   ClipboardCopy,
   CreditCard,
@@ -18,7 +15,6 @@ import {
   LogOut,
   Plus,
   RefreshCw,
-  Search,
   Settings2,
   UserPlus,
   Users,
@@ -34,10 +30,18 @@ import {
   type Org,
   type Profile,
   type Team,
-  type Ticket,
+  type QueueTicket,
 } from "./api";
+import QueueFilters from "./queue-filters";
+import { blank, matches } from "./filters";
+import CommandPalette, { type Command } from "./command-palette";
+import Dialog from "./dialog";
+import Analytics from "./analytics";
+import Appearance from "./appearance";
 import Brand from "./brand";
 import Payments from "./payments";
+import CaseDesk, { Deadline } from "./case-desk";
+import { PortalAccess } from "./portal";
 
 type Props = {
   profile: Profile;
@@ -46,6 +50,7 @@ type Props = {
   create: () => void;
   reload: () => void;
   logout: () => void;
+  portal: () => void;
 };
 const nav = [
   ["Overview", LayoutDashboard],
@@ -54,40 +59,6 @@ const nav = [
   ["Team", Users],
   ["Settings", Settings2],
 ] as const;
-function Dialog({
-  title,
-  close,
-  children,
-}: {
-  title: string;
-  close: () => void;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const el = ref.current!;
-    el.showModal();
-    return () => el.close();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      aria-label={title}
-      onCancel={(e) => {
-        e.preventDefault();
-        close();
-      }}
-    >
-      <div className="row">
-        <h2>{title}</h2>
-        <button aria-label="Close" onClick={close}>
-          <X size={18} />
-        </button>
-      </div>
-      {children}
-    </dialog>
-  );
-}
 function Choices() {
   return (
     <>
@@ -103,18 +74,49 @@ export default function Workspace({
   create,
   reload,
   logout,
+  portal,
 }: Props) {
+  const [compactRows, setCompactRows] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const ticketRequest = useRef(0);
+  const drawer = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    try {
+      setCompactRows(localStorage.getItem("qs-density") === "compact");
+      setCollapsed(localStorage.getItem("qs-sidebar-collapsed") === "true");
+    } catch {
+      // The preference is optional when browser storage is blocked.
+    }
+    const narrowScreen = window.matchMedia("(max-width: 980px)");
+    const closeOnDesktop = () => {
+      if (!narrowScreen.matches) drawer.current?.close();
+    };
+    narrowScreen.addEventListener("change", closeOnDesktop);
+    return () => narrowScreen.removeEventListener("change", closeOnDesktop);
+  }, []);
+
+  function toggleSidebar() {
+    setCollapsed(!collapsed);
+    try {
+      localStorage.setItem("qs-sidebar-collapsed", String(!collapsed));
+    } catch {
+      // Keep the in-memory preference for this visit.
+    }
+  }
+
   const [paymentRefresh, setPaymentRefresh] = useState(0);
   const [tab, setTab] = useState("Overview"),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
-    [loading, setLoading] = useState(true);
-  const [tickets, setTickets] = useState<Ticket[]>([]),
+    [loadState, setLoadState] = useState<"loading" | "ready" | "failed">(
+      "loading",
+    );
+  const [tickets, setTickets] = useState<QueueTicket[]>([]),
     [team, setTeam] = useState<Team>({ members: [], invitations: [] }),
     [customers, setCustomers] = useState<Customer[]>([]);
-  const [filter, setFilter] = useState(""),
-    [query, setQuery] = useState(""),
+  const [filter, setFilter] = useState(blank),
     [modal, setModal] = useState(""),
     [detail, setDetail] = useState<Detail | null>(null);
   const [share, setShare] = useState(""),
@@ -124,26 +126,28 @@ export default function Workspace({
     root = "/organizations/" + org.org_id;
   const isOverview = tab === "Overview",
     isQueue = isOverview || tab === "Tickets";
-  const filtered = tickets.filter(
-    (t) =>
-      (!filter || t.status === filter) &&
-      [t.ticket_id, t.customer, t.complaint].some((v) =>
-        v.toLowerCase().includes(query.toLowerCase()),
-      ),
-  );
+  const filtered = tickets.filter((t) => matches(t, filter));
   const member = (id: string | null) =>
     team.members.find((m) => m.user_id === id)?.display_name || "Unassigned";
   const title = modal === "view" ? detail?.ticket_id || "Ticket" : modal;
   const activeTicket = "/tickets/" + detail?.ticket_id;
   async function load() {
     const [queue, people, clients] = await Promise.all([
-      api<Ticket[]>(root + "/tickets"),
+      api<QueueTicket[]>(root + "/tickets"),
       api<Team>(root + "/team"),
       manage ? api<Customer[]>(root + "/customers") : Promise.resolve([]),
     ]);
     setTickets(queue);
     setTeam(people);
     setCustomers(clients);
+    setLoadState("ready");
+  }
+  function refreshWorkspace() {
+    return action(async () => {
+      reload();
+      await load();
+      setPaymentRefresh((n) => n + 1);
+    });
   }
   function handleFailure(e: unknown) {
     if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
@@ -153,6 +157,7 @@ export default function Workspace({
       setModal("");
       setShare("");
       setCustomer("");
+      setLoadState("failed");
       setTickets([]);
       setTeam({ members: [], invitations: [] });
       setCustomers([]);
@@ -165,9 +170,10 @@ export default function Workspace({
     setError(e instanceof Error ? e.message : "Request failed");
   }
   useEffect(() => {
-    load()
-      .catch(handleFailure)
-      .finally(() => setLoading(false));
+    load().catch((e) => {
+      setLoadState("failed");
+      handleFailure(e);
+    });
   }, [root]);
   async function action(fn: () => Promise<void>) {
     setBusy(true);
@@ -183,6 +189,7 @@ export default function Workspace({
   }
   function close() {
     if (!busy) {
+      ticketRequest.current++;
       setModal("");
       setDetail(null);
       setShare("");
@@ -191,8 +198,7 @@ export default function Workspace({
     }
   }
   function go(page: string, status = "") {
-    setFilter(status);
-    setQuery("");
+    setFilter({ ...blank, status });
     setTab(page);
     setNotice("");
     setError("");
@@ -223,65 +229,194 @@ export default function Workspace({
   ) : notice ? (
     <p role="status">{notice}</p>
   ) : null;
-  return (
-    <main className="shell">
-      <aside>
-        <Brand />
-        <select
-          aria-label="Current organization"
-          value={org.org_id}
-          onChange={(e) =>
-            e.target.value === "new" ? create() : select(e.target.value)
-          }
-          disabled={busy}
-        >
-          {profile.organizations.map((o) => (
-            <option key={o.org_id} value={o.org_id}>
-              {o.name}
-            </option>
-          ))}
-          <option value="new">+ New workspace</option>
-        </select>
-        <nav>
-          {nav
-            .filter(([name]) => name !== "Payments" || manage)
-            .map(([name, Icon]) => (
-              <button
-                key={name}
-                className={tab === name ? "selected" : ""}
-                onClick={() => go(name)}
-              >
-                <Icon size={18} />
-                {name}
-              </button>
+  async function openTicket(id: string) {
+    const request = ++ticketRequest.current;
+    setError("");
+    setNotice("");
+    setModal("loading");
+    try {
+      const data = await api<Detail>(root + "/tickets/" + id);
+      if (request !== ticketRequest.current) return;
+      setDetail(data);
+      setModal("view");
+    } catch (error) {
+      if (request !== ticketRequest.current) return;
+      setModal("");
+      handleFailure(error);
+    }
+  }
+  const pages = nav.filter(([name]) => name !== "Payments" || manage);
+  const commands: Command[] = pages.map(([name, icon]) => ({
+    label: name,
+    hint: "Workspace",
+    icon,
+    run: () => go(name),
+  }));
+  commands.push({
+    label: "Customer portal",
+    hint: "Customer view",
+    icon: MessagesSquare,
+    run: portal,
+  });
+  if (loadState === "ready") {
+    if (manage)
+      commands.push({
+        label: "New ticket",
+        hint: "Create",
+        icon: Plus,
+        run: () => setModal("New ticket"),
+      });
+    if (owner)
+      commands.push({
+        label: "Invite teammate",
+        hint: "Team",
+        icon: UserPlus,
+        run: () => setModal("Invite teammate"),
+      });
+    for (const ticket of tickets)
+      commands.push({
+        label: ticket.ticket_id,
+        hint: ticket.customer + " · " + states[ticket.status],
+        icon: Inbox,
+        run: () => void openTicket(ticket.ticket_id),
+      });
+  }
+
+  function sidebar(mobile: boolean) {
+    const compact = !mobile && collapsed;
+    const toggleLabel = mobile
+      ? "Close sidebar"
+      : compact
+        ? "Expand sidebar"
+        : "Collapse sidebar";
+    const ToggleIcon = mobile ? X : compact ? PanelLeftOpen : PanelLeftClose;
+    const closeDrawer = () => drawer.current?.close();
+    return (
+      <aside className="sidebar">
+        <div className="sidebar-top">
+          {!compact && <Brand />}
+          <button
+            className="icon-button"
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            aria-expanded={!compact}
+            aria-controls={mobile ? "mobile-sidebar" : "workspace-nav"}
+            onClick={mobile ? closeDrawer : toggleSidebar}
+          >
+            <ToggleIcon size={20} />
+          </button>
+        </div>
+        {!compact && (
+          <select
+            aria-label="Current organization"
+            value={org.org_id}
+            onChange={(e) => {
+              closeDrawer();
+              if (e.target.value === "new") create();
+              else select(e.target.value);
+            }}
+            disabled={busy}
+          >
+            {profile.organizations.map((o) => (
+              <option key={o.org_id} value={o.org_id}>
+                {o.name}
+              </option>
             ))}
+            <option value="new">+ New workspace</option>
+          </select>
+        )}
+        <nav id={mobile ? undefined : "workspace-nav"} aria-label="Workspace">
+          {pages.map(([name, Icon]) => (
+            <button
+              key={name}
+              aria-label={name}
+              title={compact ? name : undefined}
+              aria-current={tab === name ? "page" : undefined}
+              onClick={() => {
+                closeDrawer();
+                go(name);
+              }}
+            >
+              <Icon size={19} />
+              {!compact && name}
+            </button>
+          ))}
         </nav>
+        <button
+          className="portal-link"
+          aria-label="Customer portal"
+          title={compact ? "Customer portal" : undefined}
+          onClick={() => {
+            closeDrawer();
+            portal();
+          }}
+        >
+          <MessagesSquare size={19} />
+          {!compact && "Customer portal"}
+        </button>
         <div className="identity">
-          <span className="avatar">{profile.name[0]?.toUpperCase()}</span>
-          <div>
-            <b>{profile.name}</b>
-            <small>{roles[org.role]}</small>
-          </div>
-          <button aria-label="Sign out" onClick={logout}>
-            <LogOut size={17} />
+          {!compact && (
+            <>
+              <span className="avatar">{profile.name[0]?.toUpperCase()}</span>
+              <div>
+                <b>{profile.name}</b>
+                <small>{roles[org.role]}</small>
+              </div>
+            </>
+          )}
+          <button
+            className="icon-button"
+            aria-label="Sign out"
+            title="Sign out"
+            onClick={logout}
+          >
+            <LogOut size={18} />
           </button>
         </div>
       </aside>
+    );
+  }
+
+  return (
+    <main className={collapsed ? "shell collapsed" : "shell"}>
+      {sidebar(false)}
+      <dialog
+        id="mobile-sidebar"
+        aria-label="Workspace navigation"
+        className="drawer"
+        ref={drawer}
+        onClose={() => setDrawerOpen(false)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) drawer.current?.close();
+        }}
+      >
+        {sidebar(true)}
+      </dialog>
       <section className="desk">
         <header>
-          <div className="crumb">
-            {org.name} <ChevronRight size={14} /> {tab}
-          </div>
           <button
+            className="icon-button mobile-menu"
+            aria-label="Open sidebar"
+            aria-expanded={drawerOpen}
+            aria-controls="mobile-sidebar"
+            onClick={() => {
+              drawer.current?.showModal();
+              setDrawerOpen(true);
+            }}
+          >
+            <PanelLeft size={20} />
+          </button>
+          <div className="crumb">
+            <span>{org.name}</span> <ChevronRight size={14} /> <b>{tab}</b>
+          </div>
+          <CommandPalette commands={commands} disabled={busy} />
+          <Appearance />
+          <button
+            className="icon-button"
             aria-label="Refresh"
-            disabled={busy}
-            onClick={() =>
-              action(async () => {
-                reload();
-                await load();
-                setPaymentRefresh((n) => n + 1);
-              })
-            }
+            title="Refresh"
+            disabled={busy || loadState === "loading"}
+            onClick={refreshWorkspace}
           >
             <RefreshCw size={16} />
           </button>
@@ -302,7 +437,7 @@ export default function Workspace({
                       : "Your profile and workspace preferences."}
               </p>
             </div>
-            {manage && isQueue ? (
+            {loadState === "ready" && manage && isQueue ? (
               <button
                 className="primary"
                 onClick={() => setModal("New ticket")}
@@ -310,7 +445,7 @@ export default function Workspace({
                 <Plus size={17} />
                 New ticket
               </button>
-            ) : tab === "Team" && owner ? (
+            ) : loadState === "ready" && tab === "Team" && owner ? (
               <button
                 className="primary"
                 onClick={() => setModal("Invite teammate")}
@@ -321,8 +456,18 @@ export default function Workspace({
             ) : null}
           </div>
           {!modal && feedback}
-          {loading ? (
-            <p>Loading workspace…</p>
+          {loadState === "loading" ? (
+            <div className="card">
+              <Skeleton label="Loading workspace" summary={isOverview} />
+            </div>
+          ) : loadState === "failed" ? (
+            <section className="card">
+              <h3>Workspace data unavailable</h3>
+              <button disabled={busy} onClick={refreshWorkspace}>
+                <RefreshCw size={16} />
+                {busy ? "Retrying…" : "Try again"}
+              </button>
+            </section>
           ) : tab === "Payments" && manage ? (
             <Payments
               root={root}
@@ -332,12 +477,7 @@ export default function Workspace({
               action={action}
               reloadQueue={load}
               onError={handleFailure}
-              openTicket={(id) =>
-                void action(async () => {
-                  setDetail(await api<Detail>(root + "/tickets/" + id));
-                  setModal("view");
-                })
-              }
+              openTicket={openTicket}
             />
           ) : isQueue ? (
             <>
@@ -346,7 +486,7 @@ export default function Workspace({
                   {Object.entries(states).map(([k, label]) => (
                     <button key={k} onClick={() => go("Tickets", k)}>
                       <span>
-                        <i className={k} />
+                        <i data-status={k} />
                         {label}
                       </span>
                       <strong>
@@ -356,39 +496,41 @@ export default function Workspace({
                   ))}
                 </div>
               )}
-              <section className="card">
+              {isOverview && tickets.length > 0 && (
+                <Analytics tickets={tickets} />
+              )}
+              <section className={compactRows ? "card compact-rows" : "card"}>
                 <div className="row toolbar">
                   <h3>{isOverview ? "Recent tickets" : "Ticket queue"}</h3>
+                  <select
+                    aria-label="Ticket density"
+                    title="Ticket density"
+                    value={compactRows ? "compact" : "comfortable"}
+                    onChange={(e) => {
+                      setCompactRows(e.target.value === "compact");
+                      try {
+                        localStorage.setItem("qs-density", e.target.value);
+                      } catch {
+                        /* Session only. */
+                      }
+                    }}
+                  >
+                    <option value="comfortable">Comfortable</option>
+                    <option value="compact">Compact</option>
+                  </select>
                   {isOverview ? (
                     <button className="link" onClick={() => go("Tickets")}>
                       View all <ArrowRight size={14} />
                     </button>
-                  ) : (
-                    <div className="tools">
-                      <label className="search">
-                        <Search size={16} />
-                        <input
-                          aria-label="Search tickets"
-                          placeholder="Search tickets"
-                          value={query}
-                          onChange={(e) => setQuery(e.target.value)}
-                        />
-                      </label>
-                      <select
-                        aria-label="Filter by status"
-                        value={filter}
-                        onChange={(e) => setFilter(e.target.value)}
-                      >
-                        <option value="">All statuses</option>
-                        {Object.entries(states).map(([k, v]) => (
-                          <option value={k} key={k}>
-                            {v}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
+                  ) : null}
                 </div>
+                {!isOverview && (
+                  <QueueFilters
+                    scope={profile.user_id + ":" + org.org_id}
+                    filter={filter}
+                    change={setFilter}
+                  />
+                )}
                 {filtered.length === 0 ? (
                   <div className="empty">
                     <Inbox size={29} />
@@ -410,28 +552,26 @@ export default function Workspace({
                         className="ticket"
                         key={t.ticket_id}
                         disabled={busy}
-                        onClick={() =>
-                          action(async () => {
-                            setDetail(
-                              await api<Detail>(
-                                root + "/tickets/" + t.ticket_id,
-                              ),
-                            );
-                            setModal("view");
-                          })
-                        }
+                        onClick={() => void openTicket(t.ticket_id)}
                       >
-                        <div>
+                        <div className="ticket-info">
                           <small>
                             {t.ticket_id} ·{" "}
                             {new Date(t.created_at * 1000).toLocaleDateString()}
                           </small>
                           <b>{t.customer}</b>
                           <span>{t.complaint}</span>
+                          <small className="routing">
+                            <strong data-priority={t.priority}>
+                              {t.priority}
+                            </strong>{" "}
+                            · {t.department.replaceAll("_", " ")} ·{" "}
+                            <Deadline due={t.due_at} />
+                          </small>
                         </div>
                         <span className="assignee">{member(t.assignee)}</span>
-                        <span className="badge">
-                          <i className={t.status} />
+                        <span className="badge" data-status={t.status}>
+                          <i />
                           {states[t.status]}
                         </span>
                         <ChevronRight size={16} />
@@ -535,6 +675,14 @@ export default function Workspace({
             </>
           ) : (
             <div className="settings">
+              {owner && (
+                <PortalAccess
+                  root={root}
+                  customers={customers}
+                  action={action}
+                  busy={busy}
+                />
+              )}
               {["Profile", ...(owner ? ["Organization"] : [])].map(
                 (section) => (
                   <section key={section} className="card">
@@ -574,15 +722,30 @@ export default function Workspace({
         </div>
       </section>
       {modal && (
-        <Dialog title={title} close={close}>
+        <Dialog
+          title={modal === "loading" ? "Ticket" : title}
+          close={close}
+          className={modal === "view" ? "case-window" : undefined}
+        >
           {feedback}
-          {modal === "New ticket" ? (
+          {modal === "loading" ? (
+            <Skeleton label="Loading ticket" />
+          ) : modal === "New ticket" ? (
             <form
               onSubmit={form(async (body) => {
-                await update("/tickets", "POST", body);
+                const created = await api<{ ticket_id: string }>(
+                  root + "/tickets",
+                  "POST",
+                  body,
+                );
                 setModal("");
                 setCustomer("");
                 go("Tickets");
+                await load();
+                setDetail(
+                  await api<Detail>(root + "/tickets/" + created.ticket_id),
+                );
+                setModal("view");
               })}
             >
               <label>
@@ -670,136 +833,43 @@ export default function Workspace({
             )
           ) : (
             detail && (
-              <div className="detail">
-                <span className="badge">
-                  <i className={detail.status} />
-                  {states[detail.status]}
-                </span>
-                <h3>{detail.customer}</h3>
-                <p>{detail.complaint}</p>
-                {manage && detail.status !== "resolved" ? (
-                  <form
-                    className="inline"
-                    onSubmit={form((body) =>
-                      update(activeTicket + "/assign", "POST", body),
-                    )}
-                  >
-                    <select
-                      key={detail.assignee}
-                      aria-label="Assign to"
-                      name="user_id"
-                      defaultValue={detail.assignee || ""}
-                      required
-                    >
-                      <option value="" disabled>
-                        Choose teammate
-                      </option>
-                      {team.members.map((m) => (
-                        <option key={m.user_id} value={m.user_id}>
-                          {m.display_name}
-                        </option>
-                      ))}
-                    </select>
-                    <button disabled={busy}>
-                      {detail.status === "review"
-                        ? "Return to queue"
-                        : "Assign"}
-                    </button>
-                  </form>
-                ) : (
-                  <p>Assignee · {member(detail.assignee)}</p>
-                )}
-                <button
-                  className="primary"
-                  disabled={busy}
-                  onClick={() =>
-                    action(() => update(activeTicket + "/investigate", "POST"))
-                  }
-                >
-                  <Activity size={17} />
-                  Run investigation
-                </button>
-                {detail.latest && (
-                  <div className="evidence">
-                    <strong>
-                      {detail.latest.case_type.replaceAll("_", " ")} ·{" "}
-                      {detail.latest.evidence_verdict.replaceAll("_", " ")}
-                    </strong>
-                    <p>
-                      {detail.latest.relevant_transaction_id
-                        ? "Matched transaction · " +
-                          detail.latest.relevant_transaction_id
-                        : "No matching transaction"}
-                      {detail.latest.human_review_required &&
-                        " · Human review required"}
-                    </p>
-                    {detail.latest.reason_codes.includes("unverified_csv_history") && (
-                      <div className="alert">
-                        Unverified CSV evidence. Confirm the payment with the provider before resolving.
-                      </div>
-                    )}
-                    <p>{detail.latest.agent_summary}</p>
-                    <p>{detail.latest.recommended_next_action}</p>
-                    <small>
-                      {detail.latest.reason_codes
-                        .join(" · ")
-                        .replaceAll("_", " ")}
-                    </small>
-                  </div>
-                )}
-                {detail.status === "assigned" &&
-                  detail.assignee === profile.user_id && (
-                    <form
-                      onSubmit={form((body) =>
-                        update(activeTicket + "/submit", "POST", body),
-                      )}
-                    >
-                      <label>
-                        Proposed resolution
-                        <textarea required name="text" maxLength={3000} />
-                      </label>
-                      <button disabled={busy}>Submit for review</button>
-                    </form>
-                  )}
-                {detail.resolution && (
-                  <>
-                    <h3>Resolution</h3>
-                    <p>{detail.resolution}</p>
-                  </>
-                )}
-                {manage && detail.status === "review" && (
-                  <button
-                    disabled={busy}
-                    onClick={() =>
-                      action(() => update(activeTicket + "/approve", "POST"))
-                    }
-                  >
-                    <Check size={15} />
-                    Approve resolution
-                  </button>
-                )}
-                <h3>Internal notes</h3>
-                {detail.comments.map((c, i) => (
-                  <p key={i}>
-                    <b>{c.display_name}</b> · {c.body}
-                  </p>
-                ))}
-                <form
-                  className="inline"
-                  onSubmit={form((body) =>
-                    update(activeTicket + "/comments", "POST", body),
-                  )}
-                >
-                  <input
-                    name="text"
-                    aria-label="Internal note"
-                    placeholder="Add a note"
-                    required
-                    maxLength={3000}
-                  />
-                  <button disabled={busy}>Add</button>
-                </form>
-              </div>
+              <CaseDesk
+                key={detail.ticket_id}
+                t={detail}
+                manage={manage}
+                userId={profile.user_id}
+                team={team}
+                member={member}
+                busy={busy}
+                action={action}
+                root={root + activeTicket}
+                refresh={async () => {
+                  const current = await api<Detail>(root + activeTicket);
+                  setDetail(current);
+                  setTickets((rows) =>
+                    rows.map((row) =>
+                      row.ticket_id === current.ticket_id
+                        ? {
+                            ...row,
+                            resolution_times: current.events
+                              .filter((e) => e.action === "approved")
+                              .map((e) => e.created_at),
+                            status: current.status,
+                            priority: current.priority,
+                            department: current.department,
+                            assignee: current.assignee,
+                            revision: current.revision,
+                            resolution: current.resolution,
+                            due_at: current.due_at,
+                          }
+                        : row,
+                    ),
+                  );
+                }}
+                open={async (id) =>
+                  setDetail(await api<Detail>(root + "/tickets/" + id))
+                }
+              />
             )
           )}
         </Dialog>

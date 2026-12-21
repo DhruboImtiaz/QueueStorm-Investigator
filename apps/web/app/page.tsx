@@ -1,9 +1,12 @@
 "use client";
+import Skeleton from "./skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, CheckCircle2, LogOut, ShieldCheck } from "lucide-react";
 import { api, ApiError, supabase, type Profile, type Org } from "./api";
 import Workspace from "./workspace";
+import Portal from "./portal";
 
+import Appearance from "./appearance";
 import Brand from "./brand";
 function Art() {
   return (
@@ -50,6 +53,7 @@ export default function Home() {
   const [profile, setProfile] = useState<Profile | null>(null),
     [active, setActive] = useState(""),
     [creating, setCreating] = useState(false);
+  const [portal, setPortal] = useState(false);
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     function readInvitation() {
@@ -73,6 +77,7 @@ export default function Home() {
       setUserId(session?.user.id || null);
       if (event === "SIGNED_OUT") {
         setProfile(null);
+        setPortal(false);
         setActive("");
         setMessage("");
         setError("");
@@ -181,7 +186,24 @@ export default function Home() {
     userId === undefined ||
     (userId && (!profile || profile.user_id !== userId) && !error)
   )
-    return <main className="loading">Opening QueueStorm…</main>;
+    return (
+      <main className="loading">
+        <div className="card">
+          <Skeleton label="Opening QueueStorm" rows={2} />
+        </div>
+      </main>
+    );
+  if (userId && profile?.user_id === userId && portal && !pending)
+    return (
+      <Portal
+        key={userId}
+        back={() => {
+          setPortal(false);
+          setRefresh((x) => x + 1);
+        }}
+        logout={signOut}
+      />
+    );
   if (
     userId &&
     profile?.user_id === userId &&
@@ -197,6 +219,7 @@ export default function Home() {
         select={setActive}
         reload={() => setRefresh((x) => x + 1)}
         create={() => setCreating(true)}
+        portal={() => setPortal(true)}
         logout={signOut}
       />
     );
@@ -204,7 +227,10 @@ export default function Home() {
   return (
     <main className="entry">
       <section className="story">
-        <Brand />
+        <div className="story-top">
+          <Brand />
+          <Appearance />
+        </div>
         <div>
           <div className="eyebrow">
             <i /> Payment operations
@@ -253,8 +279,13 @@ export default function Home() {
                 ? "Use the email address your teammate invited."
                 : signup
                   ? "Create your account, then set up or join a workspace."
-                  : "Sign in to your QueueStorm workspace."}
+                  : "Sign in to your workspace or customer portal."}
           </p>
+          {userId && !pending && profile && (
+            <button className="wide" onClick={() => setPortal(true)}>
+              Open customer portal
+            </button>
+          )}
           {error && (
             <div className="alert" role="alert">
               {error}

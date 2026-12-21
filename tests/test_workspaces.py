@@ -95,7 +95,12 @@ def test_assigned_ticket_lifecycle(api):
     assert detail["latest"] == result and detail["comments"][0]["body"] == "Checked payment"
     call("agent", "POST", url + "/submit", {"text": "Escalate to payments"})
     call("agent", "POST", url + "/approve", status=403)
-    assert call("manager", "POST", url + "/approve")["status"] == "resolved"
+    assert (
+        call("manager", "POST", url + "/approve", {"text": "Reviewed evidence", "revision": 2})[
+            "status"
+        ]
+        == "resolved"
+    )
     call("manager", "POST", url + "/approve", status=409)
 
 

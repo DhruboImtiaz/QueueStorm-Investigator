@@ -7,7 +7,7 @@ from json import JSONDecodeError
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
-from routers import analyze, health, imports, investigations, payments, workspaces
+from routers import analyze, health, imports, investigations, payments, portal, workspaces
 
 # Configure logging
 logging.basicConfig(
@@ -23,6 +23,7 @@ app = FastAPI(
 )
 
 # Register routers
+app.include_router(portal.router, tags=["Customer portal and evidence"])
 app.include_router(workspaces.router, tags=["Workspaces"])
 app.include_router(imports.router, tags=["Payment imports"])
 app.include_router(payments.router, tags=["Payments"])

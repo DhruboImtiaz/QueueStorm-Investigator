@@ -1,6 +1,6 @@
 # Payment explorer, imports and simulations
 
-Use synthetic data in a test workspace. Payments require Alembic revision `005`. The [local launcher](../README.md#workspace-dashboard) applies it to SQLite.
+Use synthetic data in a test workspace. Payments start at Alembic revision `005`. The [Phase 3 case workflow](cases.md) requires `006`. The [local launcher](../README.md#workspace-dashboard) applies it to SQLite.
 
 ## Import a synthetic CSV
 
@@ -9,7 +9,7 @@ Use synthetic data in a test workspace. Payments require Alembic revision `005`.
 3. Open **Match CSV columns** to map differently named fields. Each source column can be used once. Preview the first five new payments, check the customer and review counts for the full file.
 4. Correct invalid rows before importing. The downloadable text report lists affected line numbers. The API rechecks the preview before saving and commits the customer, batch and payments together. It retains normalized payments, filename and import metadata. It discards the raw file.
 5. Open **History** to check the importer, time, customer and counts. Reuse the original customer for repeat uploads. An exact repeat skips all payments and creates no extra batch. Changing a record while keeping its transaction ID or gateway and reference blocks the file. Both keys are unique within a workspace's CSV records.
-6. Create a ticket for the sample customer with the complaint “Payment failed for BDT 250.50, reference PAY-101.” Run an investigation. Expect TX-101 and a warning to verify the provider record.
+6. Create a ticket for the sample customer with the complaint “Payment failed for BDT 250.50, reference PAY-101.” Review the automatic investigation. Expect TX-101 and a warning to verify the provider record.
 
 Use UTF-8, comma-separated fields and a header. The limit is 1 MiB, 40 columns and 1,000 rows. The importer supports BDT with positive amounts and up to two decimal places. Give timestamps an explicit UTC offset or Z. The importer converts times to UTC.
 
@@ -27,7 +27,7 @@ Use UTF-8, comma-separated fields and a header. The limit is 1 MiB, 40 columns a
 1. As an owner or manager, open **Payments** and choose **Simulate payments**.
 2. Choose **Duplicate charge**, keep the amount at BDT 250.50 and create one demo ticket. The simulator saves a new customer, an open ticket and two payments in one database transaction. Each payment has a distinct reference for the same order.
 3. Expand either payment to inspect its order, timestamp, customer ID and settlement details. Search by reference or select the customer to narrow the list.
-4. Open the generated ticket from its ID. Run the investigation. The reference in the complaint identifies the second charge. Assign it to an agent to test the regular review workflow.
+4. Open the generated ticket from its ID. Review the automatic investigation. The reference in the complaint identifies the second charge. Assign it to an agent to test the regular review workflow.
 
 Simulated cases persist in the workspace. Use 1–20 tickets per batch. Each ticket gets a new demo customer. The scenarios cover successful and failed payments, duplicate charges, missing confirmation, delayed refunds, gateway outages, settlement delays and suspicious transfers. These are synthetic examples. They do not call a provider or move funds. Every complaint currently includes a reference, so the examples test matching mechanics and cannot measure accuracy on real complaints.
 
