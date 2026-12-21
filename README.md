@@ -8,7 +8,7 @@ Use synthetic data in the demo. To try an investigation, create a workspace, ope
 
 ## Current architecture
 
-**Phase 4 adds payment reconciliation.** This diagram describes the Phase 4 branch and its deployment targets. Each organization has its own customers, tickets and payment history. A team member can have different roles across organizations.
+**Phase 4 adds payment reconciliation.** The diagram shows how the dashboard, API and background jobs share workspace data. Each organization has its own customers, tickets and payment history. A team member can have different roles across organizations.
 
 ```mermaid
 flowchart TD
@@ -65,11 +65,11 @@ flowchart TD
 | 1 · Workspaces | Sign-in, invitations, organization isolation, assignments, notes and review |
 | 2 · Payments | Transaction search, CSV mapping and validation, duplicate checks, import history, payment simulation and evidence source labels |
 | 3 · Investigation and resolution | Automatic triage, case workspace, deadlines, private evidence, approval history, queue analytics and customer portal |
-| 4 · Payment reconciliation (branch) | CSV comparison, gateway breakdowns, manual review, ticket creation, CSV reports and optional Redis jobs |
+| 4 · Payment reconciliation | CSV comparison, gateway breakdowns, manual review, ticket creation, CSV reports and optional Redis jobs |
 
-**Deployment.** The hosted dashboard and API track `main`. Phase 3 uses revision `006`. The Phase 4 branch requires revision `007` before rollout. The existing hosting configuration uses in-process jobs unless a private broker and worker are configured. Apply migrations before merging changes that depend on them. The local launcher migrates a separate SQLite database. See the [deployment checks](docs/hosting.md#4-test-before-sharing), [matching rules](docs/architecture.md), [Supabase setup](docs/architecture.md#supabase-setup) and [workspace permissions](docs/workspaces.md).
+**Deployment.** The hosted dashboard and API track `main`. Phase 4 requires Alembic revision `007` on Supabase PostgreSQL. The existing hosting configuration uses in-process jobs unless a private broker and worker are configured. Apply migrations before merging changes that depend on them. The local launcher migrates a separate SQLite database. See the [deployment checks](docs/hosting.md#4-test-before-sharing), [matching rules](docs/architecture.md), [Supabase setup](docs/architecture.md#supabase-setup) and [workspace permissions](docs/workspaces.md).
 
-## Try reconciliation on Phase 4
+## Try payment reconciliation
 
 Open **Reconciliation → Run sample** as an owner or manager. Inspect `TX-402`, enter a review note and choose **Create investigation ticket**. Open **Reviewed** to revisit the ticket or **Export all CSV** to save the full report. See the [sample results and CSV requirements](docs/reconciliation.md).
 
