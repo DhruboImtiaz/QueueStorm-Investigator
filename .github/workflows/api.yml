@@ -48,10 +48,6 @@ jobs:
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci
-      - name: Preview formatting of new reconciliation components
-        run: |
-          node_modules/.bin/prettier --write app/reconciliation* tests/reconciliation*
-          git diff -- app/reconciliation* tests/reconciliation*
       - run: npm test
       - run: npm run typecheck
       - run: npm run build

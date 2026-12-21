@@ -137,7 +137,10 @@ def discrepancies(p, collected, charges, references):
         if p["charged"]:
             if order["status"] == "pending":
                 yield "Missing order confirmation"
-            elif order["status"] not in PAID:
+            elif order["status"] == "cancelled" or (
+                order["status"] == "refunded"
+                and p["refund_status"] not in ("completed", "refunded")
+            ):
                 yield "Status mismatch"
             if collected[oid] < order["amount"]:
                 yield "Partial payment"
@@ -170,7 +173,9 @@ def reconcile(orders, payments, settlements=None):
     collected = Counter()
     references = Counter()
     linked = set()
+    uncertain = set()
     for p in payments:
+        uncertain.update(p.get("candidates", []))
         p["charged"] = p["status"] in ("success", "completed")
         if order := p.get("matched"):
             oid = order["order_id"]
@@ -241,6 +246,8 @@ def reconcile(orders, payments, settlements=None):
         excess += max(0, collected[oid] - order["amount"])
         if oid not in linked:
             issue = "Paid order without payment" if order["status"] in PAID else "Unmatched order"
+            if oid in uncertain:
+                issue = "Order awaiting match review"
             rows.append(
                 dict(
                     order_id=oid,

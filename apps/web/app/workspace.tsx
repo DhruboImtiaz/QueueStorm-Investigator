@@ -248,7 +248,9 @@ export default function Workspace({
       handleFailure(error);
     }
   }
-  const pages = nav.filter(([name]) => manage || (name !== "Payments" && name !== "Reconciliation"));
+  const pages = nav.filter(
+    ([name]) => manage || (name !== "Payments" && name !== "Reconciliation"),
+  );
   const commands: Command[] = pages.map(([name, icon]) => ({
     label: name,
     hint: "Workspace",

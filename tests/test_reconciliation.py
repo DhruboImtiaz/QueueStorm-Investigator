@@ -32,6 +32,7 @@ def test_comparison():
     assert rows[6]["issues"] == ["Unexpected refund"]
     assert rows[7]["candidates"] == ["ORD-107", "ORD-108"]
     assert rows[7]["issues"] == ["Ambiguous match", "Settlement pending"]
+    assert rows[8]["issues"] == rows[9]["issues"] == ["Order awaiting match review"]
     assert report["total"] == "6300.50" and report["matched"] == "2450.00"
     assert report["unmatched"] == "3850.50" and report["outstanding"] == "950.50"
     assert report["clean"] == 2 and report["excess"] == "850.00"
@@ -82,6 +83,22 @@ def test_invalid_payments(before, after):
         parse("payments", sample()["payments"].replace(before, after))
 
 
+def test_refund_and_orphan_records():
+    data = datasets()
+    order = data["orders"][0]
+    payment = data["payments"][0]
+    order.update(status="refunded")
+    payment.update(refund_status="completed")
+    assert not reconcile([order], [payment])["rows"][0]["issues"]
+    payment.update(refund_status="none")
+    assert reconcile([order], [payment])["rows"][0]["issues"] == ["Status mismatch"]
+    order.update(status="paid")
+    payment.update(customer_id="other", payment_reference="unrelated")
+    rows = reconcile([order], [payment])["rows"]
+    assert rows[0]["issues"] == ["Unmatched payment"]
+    assert rows[1]["issues"] == ["Paid order without payment"]
+
+
 def test_workflow(api):
     call, db = api
     root = org(call, "alice")
@@ -124,8 +141,9 @@ def test_background_comparison(api, monkeypatch):
     monkeypatch.setenv("REDIS_URL", broker)
     monkeypatch.setenv("CELERY_BROKER_URL", broker)
     path = org(call, "alice") + "/reconciliations"
+    rid = call("alice", "POST", path, sample(), 202)["run_id"]
+    assert call("alice", "GET", path + "/" + rid)["status"] == "queued"
     with start_worker(celery, perform_ping_check=False, pool="solo"):
-        rid = call("alice", "POST", path, sample(), 202)["run_id"]
         for _ in range(60):
             run = call("alice", "GET", path + "/" + rid)
             if run["status"] == "complete":
