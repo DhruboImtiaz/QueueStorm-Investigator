@@ -26,7 +26,7 @@ OPTIONS = {
 MAX_BYTES = 1024 * 1024
 
 
-def read_csv(content):
+def read_csv(content, label="payment"):
     if len(content.encode("utf-8")) > MAX_BYTES or "\x00" in content or "\ufffd" in content:
         raise ValueError("Use a UTF-8 CSV of at most 1 MiB without null bytes.")
     reader = csv.reader(io.StringIO(content.removeprefix("\ufeff"), newline=""), strict=True)
@@ -43,14 +43,14 @@ def read_csv(content):
             if not row:
                 continue
             if len(records) >= 1000:
-                raise ValueError("Split this file into batches of up to 1,000 payments.")
+                raise ValueError(f"Split this file into batches of up to 1,000 {label}s.")
             records.append((reader.line_num, row))
     except csv.Error as exc:
         raise ValueError(
             f"Malformed CSV near line {reader.line_num}. Check quotes and field lengths."
         ) from exc
     if not records:
-        raise ValueError("The CSV needs a header and at least one payment.")
+        raise ValueError(f"The CSV needs a header and at least one {label}.")
     return headers, records
 
 
